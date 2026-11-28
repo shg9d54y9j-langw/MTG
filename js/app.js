@@ -140,7 +140,7 @@
     });
   }
   autocomplete($('#cmdr-input'), $('#cmdr-suggest'));
-  autocomplete($('#wz-cmdr'), $('#wz-cmdr-suggest'));
+  autocomplete($('#qb-cmdr'), $('#qb-suggest'));
 
   const deckArea = $('#decklist');
   deckArea.value = store.get('decklist', '');
@@ -758,10 +758,11 @@
     if (!b) return;
     const card = state.nc.cards.find((c) => c.name === b.dataset.build);
     if (!card) return;
-    $('#wz-cmdr').value = card.name;
+    $('#qb-cmdr').value = card.name;
+    showQbCard(card);
     $('#wz-results').innerHTML = '';
     showTab('wizard');
-    await build(card, wizardOpts());
+    await build(card, qbOpts(), $('#qb-status'));
   });
 
   state.nc.ready = true;
@@ -791,15 +792,6 @@
     const btn = $('#wizard-form .btn.primary');
     btn.disabled = true;
     try {
-      const name = $('#wz-cmdr').value.trim();
-      if (name) {
-        setStatus(st, 'Lade Commander …', 'busy');
-        const card = await api.getCard(name);
-        if (!card) throw new Error(`„${name}“ nicht gefunden.`);
-        out.innerHTML = '';
-        await build(card, opts);
-        return;
-      }
       setStatus(st, 'Suche passende Commander …', 'busy');
       const list = await E.suggestCommanders(opts);
       if (!list.length) throw new Error('Keine Commander gefunden – probiere andere Farben oder Themes.');
@@ -823,8 +815,86 @@
     }
   });
 
-  async function build(card, opts) {
-    const st = $('#wz-status');
+  // ---------------- Schneller Deckbauer: Commander + Budget ----------------
+  const QB_STEPS = [50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, Infinity];
+  const qbTotal = () => QB_STEPS[+$('#qb-budget').value];
+  const money = (v) => (state.cur === 'eur' ? `${v.toLocaleString('de-DE')} €` : `$${v.toLocaleString('en-US')}`);
+  // Höchstpreis pro Karte wächst mit dem Budget (50 € → ~2 €, 150 € → ~7 €, 500 € → ~40 €)
+  const perCardFor = (total) => Math.max(0.5, Math.round((total / (25 - Math.min(17, total / 40))) * 2) / 2);
+  function qbOpts() {
+    const total = qbTotal();
+    const budget = isFinite(total)
+      ? { id: 'custom', name: `Budget ≈ ${money(total)}`, total, perCard: perCardFor(total) }
+      : { id: 'none', name: 'Ohne Preislimit', total: Infinity, perCard: Infinity };
+    return { themeIds: [], typal: '', bracket: +$('#qb-bracket').value, budget, cur: state.cur };
+  }
+  function qbLabel() {
+    const el = $('#qb-budget');
+    const t = qbTotal();
+    $('#qb-budget-val').textContent = isFinite(t) ? `≈ ${money(t)}` : 'Unbegrenzt';
+    $('#qb-min').textContent = money(QB_STEPS[0]);
+    el.style.setProperty('--p', `${(el.value / el.max) * 100}%`);
+  }
+  $('#qb-budget').addEventListener('input', qbLabel);
+  curSel.addEventListener('change', qbLabel);
+  qbLabel();
+
+  let qbCard = null;
+  const isCommander = (c) => /Legendary/.test(C.typeLine(c).split(' // ')[0]) && (C.isCreature(c) || /can be your commander/i.test(C.oracle(c)));
+  function showQbCard(card) {
+    qbCard = card;
+    const ci = (card.color_identity || []).map((x) => x.toLowerCase());
+    const p = C.price(card, state.cur);
+    $('#qb-preview').innerHTML = `<img src="${esc(C.image(card))}" alt="${esc(card.name)}" data-img="${esc(C.image(card, 'large'))}">
+      <div class="qb-meta"><b>${esc(card.name)}</b><span>${pips(ci)}${p != null ? ` <span class="tag">${fmt(p)}</span>` : ''}</span></div>`;
+    $('#qb-preview').classList.add('has-card');
+  }
+  async function qbLoad(name) {
+    if (!name || name.length < 3) return null;
+    try {
+      const card = await api.getCard(name);
+      if (card && $('#qb-cmdr').value.trim().toLowerCase() === name.toLowerCase()) showQbCard(card);
+      return card;
+    } catch { return null; }
+  }
+  // Vorschau, sobald ein Name aus den Vorschlägen gewählt wurde
+  $('#qb-cmdr').addEventListener('change', (ev) => qbLoad(ev.target.value.trim()));
+  $('#qb-cmdr').addEventListener('input', (ev) => {
+    const v = ev.target.value.trim();
+    if ([...$('#qb-suggest').options].some((o) => o.value === v)) qbLoad(v);
+  });
+  $('#qb-cmdr').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('#qb-go').click(); } });
+  $('#qb-random').addEventListener('click', async () => {
+    const b = $('#qb-random');
+    b.disabled = true;
+    try {
+      const c = await api.random('is:commander f:commander -is:digital');
+      if (c) { $('#qb-cmdr').value = c.name; showQbCard(c); }
+    } catch { setStatus($('#qb-status'), 'Keine Verbindung zu Scryfall.', 'error'); }
+    b.disabled = false;
+  });
+  $('#qb-go').addEventListener('click', async () => {
+    const st = $('#qb-status');
+    const name = $('#qb-cmdr').value.trim();
+    if (!name) { setStatus(st, 'Bitte zuerst einen Commander wählen.', 'error'); $('#qb-cmdr').focus(); return; }
+    const btn = $('#qb-go');
+    btn.disabled = true;
+    try {
+      setStatus(st, 'Lade Commander …', 'busy');
+      const card = qbCard && qbCard.name.toLowerCase() === name.toLowerCase() ? qbCard : await qbLoad(name);
+      if (!card) throw new Error(`„${name}“ nicht gefunden.`);
+      if (!isCommander(card)) throw new Error(`${card.name} kann kein Commander sein (keine legendäre Kreatur).`);
+      $('#wz-results').innerHTML = '';
+      await build(card, qbOpts(), st);
+    } catch (e) {
+      setStatus(st, e.message || String(e), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  async function build(card, opts, statusEl) {
+    const st = statusEl || $('#wz-status');
     const out = $('#wz-results');
     out.querySelectorAll('.btn').forEach((b) => (b.disabled = true));
     try {
@@ -853,7 +923,7 @@
     const id = (d.commander.color_identity || []).map((x) => x.toLowerCase());
     const counts = {};
     d.cards.forEach((c) => (counts[c.role] = (counts[c.role] || 0) + 1));
-    const total = d.cards.reduce((s, c) => s + (c.price || 0), 0) + (C.price(d.commander, d.cur) || 0);
+    const total = d.cards.reduce((s, c) => s + (c.price || 0), 0); // 99 Karten, Commander separat
     const line = (card, qty, price) => `<div class="deck-line"><a href="${esc(card?.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(card && card.image_uris ? C.image(card) : '')}">${qty > 1 ? qty + '× ' : ''}${esc(card?.name)}</a><span class="p">${price != null ? fmt(price, d.cur) : ''}</span></div>`;
 
     let html = `<section class="panel card-section" id="deck-result">
@@ -872,9 +942,9 @@
             ${statBox('Kartenvorteil', counts.draw || 0, null)}
             ${statBox('Interaktion', counts.interaction || 0, null)}
             ${statBox('Board Wipes', counts.wipe || 0, null)}
-            <div class="stat"><div class="v">${fmt(total, d.cur)}</div><div class="k">Geschätzter Preis</div><div class="t">${esc(d.budget.name)}</div></div>
+            <div class="stat ${isFinite(d.budget.total) ? (total <= d.budget.total * 1.05 ? 'good' : 'warn') : ''}"><div class="v">${fmt(total, d.cur)}</div><div class="k">Deckpreis (99 Karten)</div><div class="t">${esc(d.budget.name)}${d.commanderPrice != null ? ` · Commander +${fmt(d.commanderPrice, d.cur)}` : ''}</div></div>
           </div>
-          ${d.size < 100 ? `<ul class="issues"><li>Nur ${d.size} Karten – zu wenige passende Karten im Budget/Bracket gefunden. Probiere ein höheres Budget oder weitere Themes und ergänze den Rest im Analyzer.</li></ul>` : ''}
+          ${d.extraLands ? `<ul class="issues"><li>Im gewählten Budget gab es zu wenige passende Karten – das Deck enthält daher ${d.landCount} Länder. Mit etwas mehr Budget wird es stärker.</li></ul>` : ''}
           <div class="export-row">
             <button type="button" class="btn primary" id="deck-copy">Liste kopieren</button>
             <button type="button" class="btn" id="deck-dl">Als .txt speichern</button>

@@ -450,7 +450,8 @@ MTG.engine = (() => {
 
     const chosen = [];
     const chosenSet = new Set();
-    let spent = C.price(commander, cur) || 0;
+    // Das Budget gilt für die 99 Karten – den Commander besitzt man oft schon, er wird separat ausgewiesen
+    let spent = 0;
     let gcCount = 0, tutorCount = 0;
     const totalCap = budget.total;
     const take = (c, role) => {
@@ -458,9 +459,9 @@ MTG.engine = (() => {
       if (C.isGameChanger(c.card) && gcCount >= rules.maxGC) return false;
       if (c.tags.has('tutor') && tutorCount >= rules.maxTutors) return false;
       const p = c.price || 0;
-      // Restbudget für restliche Plätze reservieren (~0.25 pro Karte)
+      // Restbudget für die übrigen Plätze reservieren (günstige Karten kosten ~0,10–0,15)
       const remaining = 99 - chosen.length - 1;
-      if (isFinite(totalCap) && spent + p + remaining * 0.2 > totalCap) return false;
+      if (isFinite(totalCap) && spent + p + remaining * 0.12 > totalCap) return false;
       chosen.push({ ...c, role });
       chosenSet.add(c.card.name);
       spent += p;
@@ -505,6 +506,20 @@ MTG.engine = (() => {
       fill(nonland, nonlandSlots - used(), 'theme');
     }
 
+    // Immer noch Lücken (sehr knappes Budget)? Mit den günstigsten passenden Karten auffüllen
+    if (used() < nonlandSlots) {
+      const cheapest = all
+        .filter((c) => nonland(c) && !chosenSet.has(c.card.name) && c.price != null)
+        .sort((a, b) => a.price - b.price || b.score - a.score);
+      for (const c of cheapest) {
+        if (used() >= nonlandSlots) break;
+        if (C.isGameChanger(c.card) && gcCount >= rules.maxGC) continue;
+        chosen.push({ ...c, role: 'theme' });
+        chosenSet.add(c.card.name);
+        spent += c.price;
+      }
+    }
+
     // Nonbasic-Länder
     fill((c) => c.tags.has('land'), nonbasicTarget, 'land');
     const landsSoFar = chosen.filter((x) => x.role === 'land').length;
@@ -512,8 +527,8 @@ MTG.engine = (() => {
     // Basics nach Farbsymbolen verteilen
     const pipSum = { w: 0, u: 0, b: 0, r: 0, g: 0 };
     chosen.forEach((x) => { const p = C.pips(x.card); for (const k in pipSum) pipSum[k] += p[k]; });
-    // Basics füllen bis zur Länderzahl (+ max. 2 Puffer), nie das ganze Deck
-    const basicsNeeded = Math.max(0, Math.min(99 - chosen.length, landTarget + 2 - landsSoFar));
+    // Mit Standardländern immer auf genau 100 Karten auffüllen
+    const basicsNeeded = Math.max(0, 99 - chosen.length);
     const basics = {};
     if (!id.length) basics.c = basicsNeeded;
     else {
@@ -536,7 +551,9 @@ MTG.engine = (() => {
       cards: chosen,
       basics: Object.entries(basics).filter(([, n]) => n > 0).map(([k, n]) => ({ name: D.BASICS[k], qty: n, card: basicCards.get(D.BASICS[k].toLowerCase()) })),
       landCount: landsSoFar + basicsNeeded,
+      extraLands: landsSoFar + basicsNeeded > landTarget + 3,
       totalPrice: spent,
+      commanderPrice: C.price(commander, cur),
       gcCount,
     };
     deck.size = 1 + chosen.length + deck.basics.reduce((s, b) => s + b.qty, 0);
