@@ -94,6 +94,7 @@ MTG.engine = (() => {
     status && status('Lade EDHREC-Daten …');
     let edh = await api.edhrec(commanders, edhSub || null);
     if (!edh && edhSub) edh = await api.edhrec(commanders, null);
+    if (!edh && commanders.length > 1) edh = await api.edhrec([commanders[0]], null);
     if (edh) {
       status && status(`EDHREC: ${edh.size} Karten gefunden, lade Kartendaten …`);
       const { cards } = await api.getCards([...edh.values()].map((e) => e.name));
@@ -435,10 +436,12 @@ MTG.engine = (() => {
     return 'theme';
   }
 
-  async function buildDeck({ commander, themeIds, typal, bracket, budget, cur, status, mustInclude = [] }) {
+  async function buildDeck({ commander, partner, themeIds, typal, bracket, budget, cur, status, mustInclude = [] }) {
     const themes = resolveThemes(themeIds, typal);
     const rules = bracketRules(bracket);
-    const commanders = [commander];
+    const commanders = partner ? [commander, partner] : [commander];
+    const cmdrNames = new Set(commanders.map((c) => c.name.toLowerCase()));
+    const SLOTS = 100 - commanders.length; // 99 bzw. 98 Karten neben den Commandern
     const cap = budget.perCard;
     const edhSub = isFinite(cap) && cap <= 1 ? 'budget' : themes.length && themes[0].edh ? themes[0].edh : null;
     const { pool, edh, id } = await candidatePool({ commanders, themes, cap, cur, status, edhSub, includeLands: true });
@@ -455,7 +458,7 @@ MTG.engine = (() => {
     // Pflichtkarten laden und prüfen
     const forced = [];
     const forcedIssues = [];
-    const wanted = [...new Set(mustInclude.map((n) => n.trim()).filter(Boolean))].filter((n) => n.toLowerCase() !== commander.name.toLowerCase());
+    const wanted = [...new Set(mustInclude.map((n) => n.trim()).filter(Boolean))].filter((n) => !cmdrNames.has(n.toLowerCase()));
     if (wanted.length) {
       status('Lade deine Pflichtkarten …');
       const { cards, notFound } = await api.getCards(wanted);
@@ -465,7 +468,7 @@ MTG.engine = (() => {
         const c = cards.get(n.toLowerCase());
         if (!c || seen.has(c.name)) return;
         seen.add(c.name);
-        if (c.name === commander.name) return;
+        if (cmdrNames.has(c.name.toLowerCase())) return;
         if (!C.withinIdentity(c, id)) return forcedIssues.push(`${c.name} passt nicht zur Farbidentität`);
         if (c.legalities && c.legalities.commander === 'banned') return forcedIssues.push(`${c.name} ist im Commander gebannt`);
         if (!C.isBasic(c)) forced.push(toEntry(c));
@@ -476,7 +479,7 @@ MTG.engine = (() => {
     const landTarget = rules.n >= 4 ? 35 : rules.n <= 2 ? 37 : 36;
     const nonbasicTarget = colorsN <= 1 ? 7 : colorsN === 2 ? 12 : colorsN === 3 ? 16 : 18;
     const quotas = { ramp: rules.n >= 4 ? 12 : 10, draw: 10, interaction: rules.n >= 4 ? 11 : 9, wipe: colorsN ? 3 : 2 };
-    const nonlandSlots = 99 - landTarget;
+    const nonlandSlots = SLOTS - landTarget;
 
     const chosen = [];
     const chosenSet = new Set();
@@ -490,7 +493,7 @@ MTG.engine = (() => {
       if (c.tags.has('tutor') && tutorCount >= rules.maxTutors) return false;
       const p = c.price || 0;
       // Restbudget für die übrigen Plätze reservieren (günstige Karten kosten ~0,10–0,15)
-      const remaining = 99 - chosen.length - 1;
+      const remaining = SLOTS - chosen.length - 1;
       if (isFinite(totalCap) && spent + p + remaining * 0.12 > totalCap) return false;
       chosen.push({ ...c, role });
       chosenSet.add(c.card.name);
@@ -538,7 +541,7 @@ MTG.engine = (() => {
       const extra = await api.search(`id<=${idQuery(id)} f:commander -is:digital -t:land${priceFilter(cap, cur)}`, { pages: 3 });
       const known = new Set(all.map((c) => c.card.name));
       extra
-        .filter((c) => !known.has(c.name) && c.name !== commander.name && C.withinIdentity(c, id) && bracketAllowed(c, rules))
+        .filter((c) => !known.has(c.name) && !cmdrNames.has(c.name.toLowerCase()) && C.withinIdentity(c, id) && bracketAllowed(c, rules))
         .map((c) => ({ card: c, tags: C.classify(c, themes), score: score(c, ctx), price: C.price(c, cur) }))
         .filter((c) => !isFinite(cap) || (c.price != null && c.price <= cap))
         .sort((a, b) => b.score - a.score)
@@ -568,7 +571,7 @@ MTG.engine = (() => {
     const pipSum = { w: 0, u: 0, b: 0, r: 0, g: 0 };
     chosen.forEach((x) => { const p = C.pips(x.card); for (const k in pipSum) pipSum[k] += p[k]; });
     // Mit Standardländern immer auf genau 100 Karten auffüllen
-    const basicsNeeded = Math.max(0, 99 - chosen.length);
+    const basicsNeeded = Math.max(0, SLOTS - chosen.length);
     const basics = {};
     if (!id.length) basics.c = basicsNeeded;
     else {
@@ -587,20 +590,20 @@ MTG.engine = (() => {
     } catch (e) { /* Basics sind optional für Bilder */ }
 
     const deck = {
-      commander, themes, rules, cur, budget, edhrecUsed: !!edh,
+      commander, partner: partner || null, commanders, themes, rules, cur, budget, edhrecUsed: !!edh,
       cards: chosen,
       basics: Object.entries(basics).filter(([, n]) => n > 0).map(([k, n]) => ({ name: D.BASICS[k], qty: n, card: basicCards.get(D.BASICS[k].toLowerCase()) })),
       landCount: landsSoFar + basicsNeeded,
       extraLands: landsSoFar + basicsNeeded > landTarget + 3,
       totalPrice: spent,
-      commanderPrice: C.price(commander, cur),
+      commanderPrice: commanders.reduce((s, c) => s + (C.price(c, cur) || 0), 0),
       gcCount,
       forcedIssues,
       fullPool,
       identity: id,
       toEntry,
     };
-    deck.size = 1 + chosen.length + deck.basics.reduce((s, b) => s + b.qty, 0);
+    deck.size = commanders.length + chosen.length + deck.basics.reduce((s, b) => s + b.qty, 0);
     return deck;
   }
 
@@ -633,7 +636,7 @@ MTG.engine = (() => {
         found.filter((c) => !C.isBasic(c) && c.legalities?.commander === 'legal' && bracketAllowed(c, deck.rules)).forEach((c) => deck._extra.push(deck.toEntry(c)));
       } catch { /* offline: nur vorhandener Pool */ }
     }
-    const inDeck = new Set([deck.commander.name, ...deck.cards.map((x) => x.card.name)]);
+    const inDeck = new Set([...(deck.commanders || [deck.commander]).map((c) => c.name), ...deck.cards.map((x) => x.card.name)]);
     const seen = new Set();
     const cand = [...deck.fullPool, ...deck._extra].filter((c) => {
       if (inDeck.has(c.card.name) || seen.has(c.card.name)) return false;
@@ -665,10 +668,47 @@ MTG.engine = (() => {
     ];
   }
 
+  // =====================================================================
+  //  PARTNER-REGELN (Partner, Partner with, Friends forever, Background, Doctor)
+  // =====================================================================
+  const kw = (c) => (c.keywords || []).map((k) => k.toLowerCase());
+  const txt = (c) => C.oracle(c).toLowerCase();
+  const isBackground = (c) => /\bBackground\b/.test(C.typeLine(c));
+  const hasPlainPartner = (c) => kw(c).includes('partner') && !/partner with/.test(txt(c)) && !/partner—|partner -/.test(txt(c));
+  function partnerAbility(c) {
+    const t = txt(c);
+    if (/partner with ([^\n(]+)/.test(t)) return 'with';
+    // „Partner—Friends forever“ u. a.: nur mit derselben Variante kombinierbar
+    const variant = (t.match(/partner\s*[—-]\s*([^\n(.]+)/) || [])[1];
+    if (variant) return 'variant:' + variant.trim();
+    if (kw(c).includes('friends forever') || /friends forever/.test(t)) return 'variant:friends forever';
+    if (/choose a background/.test(t)) return 'background';
+    if (/doctor's companion/.test(t)) return 'companion';
+    if (/\bDoctor\b/.test(C.typeLine(c)) && /Time Lord/.test(C.typeLine(c))) return 'doctor';
+    if (hasPlainPartner(c)) return 'partner';
+    if (isBackground(c)) return 'isBackground';
+    return null;
+  }
+  /** Liefert null, wenn die beiden zusammen Commander sein dürfen, sonst eine Erklärung. */
+  function partnerError(a, b) {
+    const pa = partnerAbility(a), pb = partnerAbility(b);
+    const withName = (x) => ((txt(x).match(/partner with ([^\n(]+)/) || [])[1] || '').trim().replace(/[.,]$/, '');
+    if (pa === 'with' || pb === 'with') {
+      if (withName(a) === b.name.toLowerCase() || withName(b) === a.name.toLowerCase()) return null;
+      return `${pa === 'with' ? a.name : b.name} kann nur mit einem bestimmten Partner gespielt werden.`;
+    }
+    if (pa === 'partner' && pb === 'partner') return null;
+    if (pa && pa.startsWith('variant:') && pa === pb) return null;
+    if ((pa === 'background' && pb === 'isBackground') || (pb === 'background' && pa === 'isBackground')) return null;
+    if ((pa === 'companion' && pb === 'doctor') || (pb === 'companion' && pa === 'doctor')) return null;
+    if (!pa && !pb) return `${a.name} und ${b.name} haben keine Partner-Fähigkeit.`;
+    return `${a.name} und ${b.name} dürfen nicht zusammen Commander sein.`;
+  }
+
   function fmt(v, cur) {
     if (v == null) return '–';
     return (cur === 'eur' ? '' : '$') + v.toFixed(2).replace('.', cur === 'eur' ? ',' : '.') + (cur === 'eur' ? ' €' : '');
   }
 
-  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, alternatives, bracketCheck, roleOf, resolveThemes, identityOf, fmt };
+  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, alternatives, bracketCheck, roleOf, partnerAbility, partnerError, resolveThemes, identityOf, fmt };
 })();

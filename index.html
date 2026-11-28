@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28c">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28c">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28c">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28d">
+  <link rel="stylesheet" href="css/style.css?v=2026-11-28d">
+  <link rel="stylesheet" href="css/life.css?v=2026-11-28d">
 </head>
 <body>
   <header class="topbar">
@@ -253,6 +253,15 @@
             </span>
             <datalist id="qb-suggest"></datalist>
           </label>
+          <button type="button" class="qb-add-partner" id="qb-add-partner"><span>+</span> Partner / Background hinzufügen</button>
+          <label class="field qb-partner hidden" id="qb-partner-row">Partner / Background
+            <span class="qb-search">
+              <input id="qb-partner" list="qb-psuggest" autocomplete="off" placeholder="Zweiter Commander">
+              <button type="button" class="btn qb-dice" id="qb-partner-x" title="Partner entfernen" aria-label="Partner entfernen">✕</button>
+            </span>
+            <datalist id="qb-psuggest"></datalist>
+            <span class="qb-phint" id="qb-partner-hint"></span>
+          </label>
           <div class="field">
             <div class="qb-budget-head"><span class="label">Deckpreis (ca.)</span><b id="qb-budget-val">≈ 150 €</b></div>
             <input type="range" id="qb-budget" min="0" max="10" step="1" value="3" aria-label="Deckpreis">
@@ -323,12 +332,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28c"></script>
-  <script src="js/data.js?v=2026-11-28c"></script>
-  <script src="js/api.js?v=2026-11-28c"></script>
-  <script src="js/cards.js?v=2026-11-28c"></script>
-  <script src="js/engine.js?v=2026-11-28c"></script>
-  <script src="js/life.js?v=2026-11-28c"></script>
-  <script src="js/app.js?v=2026-11-28c"></script>
+  <script src="data/precons.js?v=2026-11-28d"></script>
+  <script src="js/data.js?v=2026-11-28d"></script>
+  <script src="js/api.js?v=2026-11-28d"></script>
+  <script src="js/cards.js?v=2026-11-28d"></script>
+  <script src="js/engine.js?v=2026-11-28d"></script>
+  <script src="js/life.js?v=2026-11-28d"></script>
+  <script src="js/app.js?v=2026-11-28d"></script>
 </body>
 </html>
