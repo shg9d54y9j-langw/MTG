@@ -43,6 +43,8 @@ Statische Website für MTG-Commander-Decks – ohne Server, ohne Build-Schritt.
 - Bei Änderungen an App-Dateien `VERSION` in `sw.js` und die `?v=`-Parameter in `index.html` erhöhen
 
 **Deck-Assistent**
+- **Commander + Budget → Deck**: Commander suchen (mit Vorschau oder Zufall), Deckpreis per Schieberegler (50 € bis unbegrenzt) und Bracket wählen – fertige 100-Karten-Liste, die das Budget für die 99 Karten einhält (Commander separat ausgewiesen)
+- Oder per Fragebogen:
 1. Lieblingsfarben (genau oder als Obergrenze)
 2. Bracket 1–5
 3. Deckziel / Themes (Mill, Voltron, Tokens, Aristocrats, +1/+1-Marken, Spellslinger, Reanimator, Landfall, Artefakte, Enchantress, Lebenspunkte, Blink, Superfriends, Wheels, Group Hug, Stax, Burn, Kontrolle, Typal …)
@@ -76,6 +78,7 @@ node test/smoke.js                # UI-Durchlauf mit gemockten APIs (Playwright)
 node test/smoke.js --edhrec       # dasselbe mit gemockten EDHREC-Daten
 node test/live.js                 # kompletter Durchlauf gegen die echten APIs (Netz nötig)
 node test/live-new.js             # Tab „Neue Commander“ gegen Scryfall
+node test/live-qb.js              # Commander + Budget → Deck (Netz nötig)
 node test/life.js                 # Life Counter + App/Offline (lokaler Server)
 node test/live-life.js            # Commander-Hintergründe, Schriften, Animationen (Netz nötig)
 ```
