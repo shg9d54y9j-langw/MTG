@@ -157,6 +157,8 @@ MTG.api = (() => {
           name: cv.name,
           inclusion: Math.max(0, Math.min(1, inclusion)),
           synergy: typeof cv.synergy === 'number' ? cv.synergy : 0,
+          // Trend: wie stark die Karte zuletzt häufiger gespielt wird (EDHREC trend_zscore)
+          trend: typeof cv.trend_zscore === 'number' ? cv.trend_zscore : 0,
           list: list.header || list.tag || '',
         };
         const key = cv.name.toLowerCase();

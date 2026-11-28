@@ -47,7 +47,7 @@ MTG.engine = (() => {
   function score(card, ctx) {
     const edh = ctx.edh && ctx.edh.get(card.name.toLowerCase());
     let s = popularity(card) * 0.6;
-    if (edh) s += 0.3 + edh.inclusion * 0.8 + Math.max(edh.synergy, 0) * 1.2;
+    if (edh) s += 0.3 + edh.inclusion * 0.8 + Math.max(edh.synergy, 0) * 1.2 + Math.min(Math.max(edh.trend || 0, 0), 3) * 0.1;
     const matches = C.themeMatches(card, ctx.themes);
     s += matches.length * 0.45;
     // Synergie mit dem Commander-Text (einfache Schlüsselwort-Heuristik)
@@ -425,7 +425,17 @@ MTG.engine = (() => {
   // =====================================================================
   //  DECK-GENERATOR
   // =====================================================================
-  async function buildDeck({ commander, themeIds, typal, bracket, budget, cur, status }) {
+  // Rolle einer Karte im Deck (für Gruppen, Quoten und Alternativen)
+  function roleOf(tags) {
+    if (tags.has('land')) return 'land';
+    if (tags.has('wipe')) return 'wipe';
+    if (tags.has('ramp')) return 'ramp';
+    if (tags.has('draw')) return 'draw';
+    if (tags.has('removal') || tags.has('counter')) return 'interaction';
+    return 'theme';
+  }
+
+  async function buildDeck({ commander, themeIds, typal, bracket, budget, cur, status, mustInclude = [] }) {
     const themes = resolveThemes(themeIds, typal);
     const rules = bracketRules(bracket);
     const commanders = [commander];
@@ -435,12 +445,32 @@ MTG.engine = (() => {
     status('Stelle das Deck zusammen …');
 
     const ctx = { edh, themes, cmdrKeywords: commanderKeywords(commanders) };
-    const all = [...pool.values()]
-      .filter((c) => !C.isBasic(c))
-      .filter((c) => bracketAllowed(c, rules))
-      .map((c) => ({ card: c, tags: C.classify(c, themes), score: score(c, ctx), price: C.price(c, cur) }))
+    const toEntry = (c) => ({ card: c, tags: C.classify(c, themes), score: score(c, ctx), price: C.price(c, cur), trend: edh?.get(c.name.toLowerCase())?.trend || 0 });
+    // Kompletter Pool ohne Preisgrenze – Grundlage für Upgrade-Vorschläge
+    const fullPool = [...pool.values()].filter((c) => !C.isBasic(c) && bracketAllowed(c, rules)).map(toEntry);
+    const all = fullPool
       .filter((c) => !isFinite(cap) || (c.price != null && c.price <= cap))
       .sort((a, b) => b.score - a.score);
+
+    // Pflichtkarten laden und prüfen
+    const forced = [];
+    const forcedIssues = [];
+    const wanted = [...new Set(mustInclude.map((n) => n.trim()).filter(Boolean))].filter((n) => n.toLowerCase() !== commander.name.toLowerCase());
+    if (wanted.length) {
+      status('Lade deine Pflichtkarten …');
+      const { cards, notFound } = await api.getCards(wanted);
+      notFound.forEach((n) => forcedIssues.push(`„${n}“ nicht gefunden`));
+      const seen = new Set();
+      wanted.forEach((n) => {
+        const c = cards.get(n.toLowerCase());
+        if (!c || seen.has(c.name)) return;
+        seen.add(c.name);
+        if (c.name === commander.name) return;
+        if (!C.withinIdentity(c, id)) return forcedIssues.push(`${c.name} passt nicht zur Farbidentität`);
+        if (c.legalities && c.legalities.commander === 'banned') return forcedIssues.push(`${c.name} ist im Commander gebannt`);
+        if (!C.isBasic(c)) forced.push(toEntry(c));
+      });
+    }
 
     const colorsN = id.length;
     const landTarget = rules.n >= 4 ? 35 : rules.n <= 2 ? 37 : 36;
@@ -478,15 +508,25 @@ MTG.engine = (() => {
       return got;
     };
 
+    // Pflichtkarten zuerst – sie zählen zum Budget, werden aber nie aussortiert
+    forced.forEach((c) => {
+      chosen.push({ ...c, role: roleOf(c.tags), forced: true });
+      chosenSet.add(c.card.name);
+      spent += c.price || 0;
+      if (C.isGameChanger(c.card)) gcCount++;
+      if (c.tags.has('tutor')) tutorCount++;
+    });
+    const count = (role) => chosen.filter((x) => x.role === role).length;
+
     const nonland = (c) => !c.tags.has('land');
     // Rollen zuerst, bevorzugt themenpassend
     const themed = (c) => c.tags.has('theme');
-    fill((c) => nonland(c) && c.tags.has('ramp') && themed(c), 3, 'ramp');
-    fill((c) => nonland(c) && c.tags.has('ramp'), quotas.ramp - chosen.filter((x) => x.role === 'ramp').length, 'ramp');
-    fill((c) => nonland(c) && c.tags.has('draw') && themed(c), 4, 'draw');
-    fill((c) => nonland(c) && c.tags.has('draw'), quotas.draw - chosen.filter((x) => x.role === 'draw').length, 'draw');
-    fill((c) => nonland(c) && (c.tags.has('removal') || c.tags.has('counter')), quotas.interaction, 'interaction');
-    fill((c) => nonland(c) && c.tags.has('wipe'), quotas.wipe, 'wipe');
+    fill((c) => nonland(c) && c.tags.has('ramp') && themed(c), Math.min(3, quotas.ramp - count('ramp')), 'ramp');
+    fill((c) => nonland(c) && c.tags.has('ramp'), quotas.ramp - count('ramp'), 'ramp');
+    fill((c) => nonland(c) && c.tags.has('draw') && themed(c), Math.min(4, quotas.draw - count('draw')), 'draw');
+    fill((c) => nonland(c) && c.tags.has('draw'), quotas.draw - count('draw'), 'draw');
+    fill((c) => nonland(c) && (c.tags.has('removal') || c.tags.has('counter')), quotas.interaction - count('interaction'), 'interaction');
+    fill((c) => nonland(c) && c.tags.has('wipe'), quotas.wipe - count('wipe'), 'wipe');
     // Theme / Synergie
     const used = () => chosen.filter((x) => x.role !== 'land').length;
     fill((c) => nonland(c) && (themed(c) || (edh && edh.has(c.card.name.toLowerCase()))), nonlandSlots - used(), 'theme');
@@ -521,7 +561,7 @@ MTG.engine = (() => {
     }
 
     // Nonbasic-Länder
-    fill((c) => c.tags.has('land'), nonbasicTarget, 'land');
+    fill((c) => c.tags.has('land'), nonbasicTarget - count('land'), 'land');
     const landsSoFar = chosen.filter((x) => x.role === 'land').length;
 
     // Basics nach Farbsymbolen verteilen
@@ -555,9 +595,74 @@ MTG.engine = (() => {
       totalPrice: spent,
       commanderPrice: C.price(commander, cur),
       gcCount,
+      forcedIssues,
+      fullPool,
+      identity: id,
+      toEntry,
     };
     deck.size = 1 + chosen.length + deck.basics.reduce((s, b) => s + b.qty, 0);
     return deck;
+  }
+
+  // =====================================================================
+  //  ALTERNATIVEN FÜR EINE KARTE (günstiger / Upgrade)
+  // =====================================================================
+  const ROLE_QUERY = {
+    ramp: D.CATEGORY_QUERIES.ramp, draw: D.CATEGORY_QUERIES.draw, interaction: D.CATEGORY_QUERIES.interaction,
+    wipe: D.CATEGORY_QUERIES.wipe, land: D.CATEGORY_QUERIES.lands,
+  };
+  const mainType = (c) => (C.isCreature(c) ? 'Creature' : (C.typeLine(c).split(' // ')[0].match(/Artifact|Enchantment|Instant|Sorcery|Planeswalker|Battle/) || ['Other'])[0]);
+
+  function sameRole(c, ref) {
+    if (ref.role === 'land') return c.tags.has('land');
+    if (c.tags.has('land')) return false;
+    if (ref.role === 'interaction') return c.tags.has('removal') || c.tags.has('counter');
+    if (ref.role === 'theme') return roleOf(c.tags) === 'theme' && mainType(c.card) === mainType(ref.card);
+    return c.tags.has(ref.role);
+  }
+
+  async function alternatives(deck, ref) {
+    // Einmal pro Rolle breiter suchen – ohne Preisgrenze, damit es echte Upgrades gibt
+    deck._searched = deck._searched || {};
+    deck._extra = deck._extra || [];
+    const q = ROLE_QUERY[ref.role];
+    if (q && !deck._searched[ref.role]) {
+      deck._searched[ref.role] = true;
+      try {
+        const found = await api.search(`id<=${idQuery(deck.identity)} f:commander -is:digital ${q}`);
+        found.filter((c) => !C.isBasic(c) && c.legalities?.commander === 'legal' && bracketAllowed(c, deck.rules)).forEach((c) => deck._extra.push(deck.toEntry(c)));
+      } catch { /* offline: nur vorhandener Pool */ }
+    }
+    const inDeck = new Set([deck.commander.name, ...deck.cards.map((x) => x.card.name)]);
+    const seen = new Set();
+    const cand = [...deck.fullPool, ...deck._extra].filter((c) => {
+      if (inDeck.has(c.card.name) || seen.has(c.card.name)) return false;
+      seen.add(c.card.name);
+      return sameRole(c, ref);
+    });
+    const p0 = ref.price ?? 0;
+    // Gleicher Kartentyp (z. B. Kreatur statt Artefakt) ist ähnlicher und wird bevorzugt
+    const refType = mainType(ref.card);
+    const rank = (c) => c.score + (mainType(c.card) === refType ? 0.3 : 0);
+    const cheaper = cand.filter((c) => c.price != null && c.price < p0 - 0.05).sort((a, b) => rank(b) - rank(a)).slice(0, 8);
+    const upgrades = cand.filter((c) => c.score > ref.score + 0.03).sort((a, b) => rank(b) - rank(a)).slice(0, 8);
+    return { cheaper, upgrades };
+  }
+
+  // =====================================================================
+  //  BRACKET-CHECK nach den offiziellen Commander-Brackets
+  // =====================================================================
+  function bracketCheck(cards, rules) {
+    const list = cards.map((x) => ({ card: x.card, tags: x.tags || C.classify(x.card) }));
+    const gc = list.filter((x) => C.isGameChanger(x.card)).length;
+    const n = (k) => list.filter((x) => x.tags.has(k)).length;
+    const extra = n('extraTurn'), mld = n('mld'), tutors = n('tutor');
+    return [
+      { label: 'Game Changer', value: isFinite(rules.maxGC) ? `${gc} / ${rules.maxGC}` : String(gc), ok: gc <= rules.maxGC },
+      { label: 'Extra-Züge', value: String(extra), ok: rules.extraTurns || extra === 0 },
+      { label: 'Massen-Landzerstörung', value: String(mld), ok: rules.mld || mld === 0 },
+      { label: 'Tutoren', value: isFinite(rules.maxTutors) ? `${tutors} / ${rules.maxTutors}` : String(tutors), ok: tutors <= rules.maxTutors },
+    ];
   }
 
   function fmt(v, cur) {
@@ -565,5 +670,5 @@ MTG.engine = (() => {
     return (cur === 'eur' ? '' : '$') + v.toFixed(2).replace('.', cur === 'eur' ? ',' : '.') + (cur === 'eur' ? ' €' : '');
   }
 
-  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, resolveThemes, identityOf, fmt };
+  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, alternatives, bracketCheck, roleOf, resolveThemes, identityOf, fmt };
 })();

@@ -826,7 +826,9 @@
     const budget = isFinite(total)
       ? { id: 'custom', name: `Budget ≈ ${money(total)}`, total, perCard: perCardFor(total) }
       : { id: 'none', name: 'Ohne Preislimit', total: Infinity, perCard: Infinity };
-    return { themeIds: [], typal: '', bracket: +$('#qb-bracket').value, budget, cur: state.cur };
+    const must = MTG.cards.parseDecklist($('#qb-must').value);
+    const mustInclude = [...must.commanders, ...must.cards.map((c) => c.name)];
+    return { themeIds: [], typal: '', bracket: +$('#qb-bracket').value, budget, cur: state.cur, mustInclude };
   }
   function qbLabel() {
     const el = $('#qb-budget');
@@ -836,6 +838,13 @@
     el.style.setProperty('--p', `${(el.value / el.max) * 100}%`);
   }
   $('#qb-budget').addEventListener('input', qbLabel);
+  const qbBracketInfo = () => { $('#qb-bracket-info').textContent = (D.BRACKETS.find((b) => b.n === +$('#qb-bracket').value) || {}).info || ''; };
+  $('#qb-bracket').addEventListener('change', qbBracketInfo);
+  qbBracketInfo();
+  $('#qb-must').addEventListener('input', () => {
+    const n = MTG.cards.parseDecklist($('#qb-must').value).cards.length;
+    $('#qb-must-count').textContent = n ? `(${n})` : '';
+  });
   curSel.addEventListener('change', qbLabel);
   qbLabel();
 
@@ -914,26 +923,32 @@
     ['ramp', 'Rampe'], ['draw', 'Kartenvorteil'], ['interaction', 'Interaktion'], ['wipe', 'Board Wipes'],
     ['theme', 'Theme & Synergie'], ['land', 'Länder'],
   ];
+  const ROLE_NAMES = Object.fromEntries(GROUPS);
 
   const deckText = (d) => listText([d.commander], [...d.cards.map((c) => [c.card.name, 1]), ...d.basics.map((b) => [b.name, b.qty])]);
+  let deckView = store.get('deckView', 'visual');
+  let curDeck = null;
 
   function renderDeck(d) {
+    curDeck = d;
     const out = $('#wz-results');
-    $('#deck-result')?.remove();
+    const old = $('#deck-result');
     const id = (d.commander.color_identity || []).map((x) => x.toLowerCase());
     const counts = {};
     d.cards.forEach((c) => (counts[c.role] = (counts[c.role] || 0) + 1));
     const total = d.cards.reduce((s, c) => s + (c.price || 0), 0); // 99 Karten, Commander separat
-    const line = (card, qty, price) => `<div class="deck-line"><a href="${esc(card?.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(card && card.image_uris ? C.image(card) : '')}">${qty > 1 ? qty + '× ' : ''}${esc(card?.name)}</a><span class="p">${price != null ? fmt(price, d.cur) : ''}</span></div>`;
+    d.totalPrice = total;
+    const check = E.bracketCheck(d.cards, d.rules);
+    const forcedN = d.cards.filter((c) => c.forced).length;
 
-    let html = `<section class="panel card-section" id="deck-result">
+    const html = `<section class="panel card-section" id="deck-result">
       <div class="cmdr-head">
         <img src="${esc(C.image(d.commander))}" alt="${esc(d.commander.name)}" data-img="${esc(C.image(d.commander, 'large'))}">
         <div class="info">
           <div class="kicker">Dein neues Deck</div>
           <h2>${esc(d.commander.name)}</h2>
           <div class="tags">${pips(id)} <span class="tag">${d.size} Karten</span> <span class="tag">Bracket ${d.rules.n} · ${esc(d.rules.name)}</span>
-            <span class="tag gc">${d.gcCount} Game Changer</span>
+            ${forcedN ? `<span class="tag accent">📌 ${forcedN} Pflichtkarten</span>` : ''}
             ${d.themes.map((t) => `<span class="tag accent">${esc(t.name)}</span>`).join(' ')}
             ${d.edhrecUsed ? '<span class="tag good">EDHREC-Daten</span>' : '<span class="tag">nur Scryfall</span>'}</div>
           <div class="stats">
@@ -944,7 +959,13 @@
             ${statBox('Board Wipes', counts.wipe || 0, null)}
             <div class="stat ${isFinite(d.budget.total) ? (total <= d.budget.total * 1.05 ? 'good' : 'warn') : ''}"><div class="v">${fmt(total, d.cur)}</div><div class="k">Deckpreis (99 Karten)</div><div class="t">${esc(d.budget.name)}${d.commanderPrice != null ? ` · Commander +${fmt(d.commanderPrice, d.cur)}` : ''}</div></div>
           </div>
-          ${d.extraLands ? `<ul class="issues"><li>Im gewählten Budget gab es zu wenige passende Karten – das Deck enthält daher ${d.landCount} Länder. Mit etwas mehr Budget wird es stärker.</li></ul>` : ''}
+          <div class="bcheck" aria-label="Bracket-Check">
+            ${check.map((x) => `<span class="bc ${x.ok ? 'ok' : 'bad'}"><i>${x.ok ? '✓' : '!'}</i>${esc(x.label)}<b>${esc(x.value)}</b></span>`).join('')}
+          </div>
+          <p class="bsrc">Offizielle Commander-Brackets (Wizards of the Coast) · Game Changer live von Scryfall · Empfehlungen aus EDHREC-Spieldaten inkl. aktueller Trends</p>
+          ${d.extraLands || d.forcedIssues?.length ? `<ul class="issues">
+            ${d.extraLands ? `<li>Im gewählten Budget gab es zu wenige passende Karten – das Deck enthält daher ${d.landCount} Länder.</li>` : ''}
+            ${(d.forcedIssues || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
           <div class="export-row">
             <button type="button" class="btn primary" id="deck-copy">Liste kopieren</button>
             <button type="button" class="btn" id="deck-dl">Als .txt speichern</button>
@@ -953,17 +974,17 @@
           </div>
         </div>
       </div>
-      <div class="deck-cols" style="margin-top:26px">`;
-    GROUPS.forEach(([role, name]) => {
-      const items = d.cards.filter((c) => c.role === role).sort((a, b) => (a.card.cmc || 0) - (b.card.cmc || 0));
-      const basicsQty = role === 'land' ? d.basics.reduce((s, b) => s + b.qty, 0) : 0;
-      if (!items.length && !basicsQty) return;
-      html += `<div class="deck-group"><h4>${esc(name)} · ${items.length + basicsQty}</h4>
-        ${items.map((c) => line(c.card, 1, c.price)).join('')}
-        ${role === 'land' ? d.basics.map((b) => line(b.card || { name: b.name }, b.qty, null)).join('') : ''}</div>`;
-    });
-    html += `</div></section>`;
-    out.insertAdjacentHTML('beforeend', html);
+      <div class="deck-bar">
+        <div class="view-toggle" role="tablist">
+          <button type="button" data-view="visual" class="${deckView === 'visual' ? 'on' : ''}">Bilder</button>
+          <button type="button" data-view="list" class="${deckView === 'list' ? 'on' : ''}">Liste</button>
+        </div>
+        <span class="deck-tip">Karte antippen → günstiger &amp; Upgrades</span>
+      </div>
+      <div class="deck-body"></div>
+    </section>`;
+    if (old) { old.insertAdjacentHTML('afterend', html); old.remove(); } else out.insertAdjacentHTML('beforeend', html);
+    renderDeckBody(d);
 
     $('#deck-copy').addEventListener('click', () => copyText(deckText(d), $('#deck-msg')));
     $('#deck-dl').addEventListener('click', () => {
@@ -981,6 +1002,137 @@
       showTab('analyze');
       scrollTo({ top: 0 });
     });
+  }
+
+  function renderDeckBody(d) {
+    const body = $('#deck-result .deck-body');
+    if (!body) return;
+    const groups = GROUPS.map(([role, name]) => {
+      const items = d.cards.filter((c) => c.role === role).sort((a, b) => (a.card.cmc || 0) - (b.card.cmc || 0) || a.card.name.localeCompare(b.card.name));
+      const basics = role === 'land' ? d.basics : [];
+      const n = items.length + basics.reduce((s, b) => s + b.qty, 0);
+      return { role, name, items, basics, n };
+    }).filter((g) => g.n);
+
+    if (deckView === 'visual') {
+      body.innerHTML = groups.map((g) => `<div class="vgroup"><h4>${esc(g.name)} <span>${g.n}</span></h4><div class="vgrid">
+        ${g.items.map((c) => `<button type="button" class="vcard${c.forced ? ' forced' : ''}" data-card="${esc(c.card.name)}" aria-label="${esc(c.card.name)} – Alternativen anzeigen">
+          <img loading="lazy" src="${esc(C.image(c.card))}" alt="">
+          ${c.forced ? '<span class="vpin" title="Pflichtkarte">📌</span>' : ''}${(c.trend || 0) > 1 ? '<span class="vtrend" title="Im Trend">🔥</span>' : ''}
+          <span class="vprice">${c.price != null ? fmt(c.price, d.cur) : '–'}</span></button>`).join('')}
+        ${g.basics.map((b) => `<div class="vcard basic">${b.card ? `<img loading="lazy" src="${esc(C.image(b.card))}" alt="">` : ''}<span class="vqty">${b.qty}×</span></div>`).join('')}
+      </div></div>`).join('');
+    } else {
+      body.innerHTML = `<div class="deck-cols">${groups.map((g) => `<div class="deck-group"><h4>${esc(g.name)} · ${g.n}</h4>
+        ${g.items.map((c) => `<button type="button" class="deck-line" data-card="${esc(c.card.name)}" data-img="${esc(C.image(c.card))}"><span class="dl-n">${c.forced ? '📌 ' : ''}${esc(c.card.name)}</span><span class="p">${c.price != null ? fmt(c.price, d.cur) : ''}</span></button>`).join('')}
+        ${g.basics.map((b) => `<div class="deck-line"><span class="dl-n">${b.qty}× ${esc(b.name)}</span></div>`).join('')}</div>`).join('')}</div>`;
+    }
+  }
+
+  $('#wz-results').addEventListener('click', (ev) => {
+    const v = ev.target.closest('[data-view]');
+    if (v && curDeck) {
+      deckView = v.dataset.view;
+      store.set('deckView', deckView);
+      $$('#deck-result .view-toggle button').forEach((b) => b.classList.toggle('on', b === v));
+      renderDeckBody(curDeck);
+      return;
+    }
+    const c = ev.target.closest('[data-card]');
+    if (c && curDeck) openSheet(c.dataset.card);
+  });
+
+  // ---------------- Kartenfenster: günstigere Alternativen & Upgrades ----------------
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet hidden';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  document.body.appendChild(sheet);
+  let sheetAlts = new Map();
+  let sheetRef = null;
+
+  function closeSheet() {
+    sheet.classList.add('hidden');
+    document.documentElement.classList.remove('sheet-open');
+    sheetRef = null;
+  }
+  sheet.addEventListener('click', (ev) => {
+    if (ev.target === sheet || ev.target.closest('[data-sx]')) return closeSheet();
+    const s = ev.target.closest('[data-swap]');
+    if (s) swapCard(s.dataset.swap);
+  });
+  addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !sheet.classList.contains('hidden')) closeSheet(); });
+
+  function altItem(c, ref, d) {
+    const delta = (c.price ?? 0) - (ref.price ?? 0);
+    const tags = ['ramp', 'draw', 'removal', 'counter', 'wipe', 'tutor', 'theme'].filter((k) => c.tags.has(k)).slice(0, 2)
+      .map((k) => `<span class="tag">${esc(D.CATEGORY_NAMES[k])}</span>`).join('');
+    return `<div class="alt">
+      <img loading="lazy" src="${esc(C.image(c.card, 'small'))}" alt="" data-img="${esc(C.image(c.card))}">
+      <div class="alt-meta"><a href="${esc(c.card.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(C.image(c.card))}">${esc(c.card.name)}</a>
+        <span class="alt-tags">${(c.trend || 0) > 1 ? '<span class="tag warn">🔥 Im Trend</span>' : ''}${C.isGameChanger(c.card) ? '<span class="tag gc">Game Changer</span>' : ''}${tags}</span></div>
+      <div class="alt-price">${c.price != null ? fmt(c.price, d.cur) : '–'}<small class="${delta < 0 ? 'down' : 'up'}">${delta < 0 ? '−' : '+'}${fmt(Math.abs(delta), d.cur)}</small></div>
+      <button type="button" class="btn small primary" data-swap="${esc(c.card.name)}">Tauschen</button>
+    </div>`;
+  }
+
+  async function openSheet(name) {
+    const d = curDeck;
+    const ref = d.cards.find((c) => c.card.name === name);
+    if (!ref) return;
+    sheetRef = ref;
+    sheetAlts = new Map();
+    sheet.classList.remove('hidden');
+    document.documentElement.classList.add('sheet-open');
+    const loading = '<div class="pwall-loading"><span></span><span></span><span></span></div>';
+    sheet.innerHTML = `<div class="sheet-card">
+      <button type="button" class="sheet-x" data-sx aria-label="Schließen">✕</button>
+      <div class="sheet-top">
+        <img src="${esc(C.image(ref.card))}" alt="${esc(ref.card.name)}">
+        <div class="sheet-info">
+          <div class="kicker">${esc(ROLE_NAMES[ref.role] || '')}</div>
+          <h3>${esc(ref.card.name)}</h3>
+          <div class="tags"><span class="tag">${ref.price != null ? fmt(ref.price, d.cur) : 'ohne Preis'}</span>
+            ${ref.forced ? '<span class="tag accent">📌 Pflichtkarte</span>' : ''}
+            ${(ref.trend || 0) > 1 ? '<span class="tag warn">🔥 Im Trend</span>' : ''}
+            ${C.isGameChanger(ref.card) ? '<span class="tag gc">Game Changer</span>' : ''}</div>
+          <p class="sheet-text">${esc(C.typeLine(ref.card))}</p>
+          <a href="${esc(ref.card.scryfall_uri || '#')}" target="_blank" rel="noopener">Auf Scryfall ansehen ↗</a>
+        </div>
+      </div>
+      <div class="sheet-sec"><h4>💰 Günstiger <small>gleiche Rolle, weniger Geld</small></h4><div class="alt-list" data-alt="cheaper">${loading}</div></div>
+      <div class="sheet-sec"><h4>⬆️ Upgrades <small>stärker laut Spieldaten</small></h4><div class="alt-list" data-alt="upgrades">${loading}</div></div>
+    </div>`;
+    try {
+      const res = await E.alternatives(d, ref);
+      if (sheetRef !== ref) return;
+      [...res.cheaper, ...res.upgrades].forEach((c) => sheetAlts.set(c.card.name, c));
+      const fill = (key, list, empty) => {
+        $(`[data-alt="${key}"]`, sheet).innerHTML = list.length ? list.map((c) => altItem(c, ref, d)).join('') : `<p class="sub" style="margin:4px 0">${empty}</p>`;
+      };
+      fill('cheaper', res.cheaper, ref.price != null && ref.price < 0.3 ? 'Diese Karte ist schon sehr günstig.' : 'Keine günstigere Karte mit ähnlicher Funktion gefunden.');
+      fill('upgrades', res.upgrades, 'Diese Karte gehört bereits zu den besten Optionen.');
+    } catch {
+      $$('.alt-list', sheet).forEach((x) => (x.innerHTML = '<p class="sub">Keine Verbindung – Alternativen brauchen Internet.</p>'));
+    }
+  }
+
+  function swapCard(name) {
+    const d = curDeck;
+    const ref = sheetRef;
+    const cand = sheetAlts.get(name);
+    if (!d || !ref || !cand) return;
+    const i = d.cards.indexOf(ref);
+    if (i < 0) return;
+    d.cards[i] = { ...cand, role: ref.role };
+    closeSheet();
+    renderDeck(d);
+    const card = $(`#deck-result [data-card="${CSS.escape(cand.card.name)}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('swapped');
+    }
+    setStatus($('#deck-msg'), `${ref.card.name} → ${cand.card.name} getauscht ✓`);
   }
 
   // =====================================================================

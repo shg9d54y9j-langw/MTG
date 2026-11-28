@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28a">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28a">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28a">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28b">
+  <link rel="stylesheet" href="css/style.css?v=2026-11-28b">
+  <link rel="stylesheet" href="css/life.css?v=2026-11-28b">
 </head>
 <body>
   <header class="topbar">
@@ -259,6 +259,11 @@
             <div class="qb-scale"><span id="qb-min">50 €</span><span>Unbegrenzt</span></div>
           </div>
           <label class="field">Spielstärke (Bracket) <select id="qb-bracket" class="bracket-select"></select></label>
+          <p class="hint qb-binfo" id="qb-bracket-info"></p>
+          <details class="qb-must">
+            <summary>Karten, die unbedingt rein sollen <small id="qb-must-count"></small></summary>
+            <textarea id="qb-must" rows="4" spellcheck="false" placeholder="Eine Karte pro Zeile, z. B.&#10;Sol Ring&#10;Cordelia, Blood Count&#10;Bloodghast"></textarea>
+          </details>
           <button type="button" class="btn primary qb-go" id="qb-go">Deck vorschlagen</button>
           <div id="qb-status" class="status" aria-live="polite"></div>
         </div>
@@ -310,12 +315,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28a"></script>
-  <script src="js/data.js?v=2026-11-28a"></script>
-  <script src="js/api.js?v=2026-11-28a"></script>
-  <script src="js/cards.js?v=2026-11-28a"></script>
-  <script src="js/engine.js?v=2026-11-28a"></script>
-  <script src="js/life.js?v=2026-11-28a"></script>
-  <script src="js/app.js?v=2026-11-28a"></script>
+  <script src="data/precons.js?v=2026-11-28b"></script>
+  <script src="js/data.js?v=2026-11-28b"></script>
+  <script src="js/api.js?v=2026-11-28b"></script>
+  <script src="js/cards.js?v=2026-11-28b"></script>
+  <script src="js/engine.js?v=2026-11-28b"></script>
+  <script src="js/life.js?v=2026-11-28b"></script>
+  <script src="js/app.js?v=2026-11-28b"></script>
 </body>
 </html>

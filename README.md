@@ -44,6 +44,9 @@ Statische Website für MTG-Commander-Decks – ohne Server, ohne Build-Schritt.
 
 **Deck-Assistent**
 - **Commander + Budget → Deck**: Commander suchen (mit Vorschau oder Zufall), Deckpreis per Schieberegler (50 € bis unbegrenzt) und Bracket wählen – fertige 100-Karten-Liste, die das Budget für die 99 Karten einhält (Commander separat ausgewiesen)
+- **Pflichtkarten**: Karten, die unbedingt rein sollen (Farbidentität und Bannliste werden geprüft)
+- **Bildansicht wie bei Moxfield** (oder Liste): Karte antippen → günstigere Alternativen und Upgrades mit gleicher Rolle, inkl. Preisunterschied und Trend-Markierung, per Klick tauschen
+- **Bracket-Check** nach den offiziellen Commander-Brackets (Game Changer live von Scryfall, Extra-Züge, Massen-Landzerstörung, Tutoren); Empfehlungen aus EDHREC-Spieldaten inkl. Trend-Wert
 - Oder per Fragebogen:
 1. Lieblingsfarben (genau oder als Obergrenze)
 2. Bracket 1–5
@@ -79,6 +82,7 @@ node test/smoke.js --edhrec       # dasselbe mit gemockten EDHREC-Daten
 node test/live.js                 # kompletter Durchlauf gegen die echten APIs (Netz nötig)
 node test/live-new.js             # Tab „Neue Commander“ gegen Scryfall
 node test/live-qb.js              # Commander + Budget → Deck (Netz nötig)
+node test/live-deckview.js        # Pflichtkarten, Bildansicht, Alternativen & Tausch (Netz nötig)
 node test/life.js                 # Life Counter + App/Offline (lokaler Server)
 node test/live-life.js            # Commander-Hintergründe, Schriften, Animationen (Netz nötig)
 ```
