@@ -70,11 +70,17 @@ MTG.data = {
   ],
 
   BRACKETS: [
-    { n: 1, name: 'Exhibition', desc: 'Ultra-casual, Thema vor Stärke. Keine Game Changer.', maxGC: 0, extraTurns: false, mld: false, maxTutors: 1 },
-    { n: 2, name: 'Core', desc: 'Precon-Niveau. Keine Game Changer, keine Massen-Landzerstörung.', maxGC: 0, extraTurns: false, mld: false, maxTutors: 2 },
-    { n: 3, name: 'Upgraded', desc: 'Stärker als Precons, bis zu 3 Game Changer.', maxGC: 3, extraTurns: true, mld: false, maxTutors: 4 },
-    { n: 4, name: 'Optimized', desc: 'Hohe Stärke, keine Einschränkungen.', maxGC: Infinity, extraTurns: true, mld: true, maxTutors: Infinity },
-    { n: 5, name: 'cEDH', desc: 'Kompetitiv, maximale Effizienz.', maxGC: Infinity, extraTurns: true, mld: true, maxTutors: Infinity },
+    // Nach den offiziellen Commander-Brackets von Wizards of the Coast (Game-Changer-Liste kommt live von Scryfall)
+    { n: 1, name: 'Exhibition', desc: 'Thema vor Stärke', maxGC: 0, extraTurns: false, mld: false, maxTutors: 1,
+      info: 'Keine Game Changer, keine Massen-Landzerstörung, keine Extra-Züge, keine Zwei-Karten-Combos. Das Thema zählt mehr als die Stärke.' },
+    { n: 2, name: 'Core', desc: 'Precon-Niveau', maxGC: 0, extraTurns: false, mld: false, maxTutors: 2,
+      info: 'Wie ein aktuelles Precon: keine Game Changer, keine Massen-Landzerstörung, keine Ketten aus Extra-Zügen, keine Zwei-Karten-Combos, wenige Tutoren.' },
+    { n: 3, name: 'Upgraded', desc: 'Bis 3 Game Changer', maxGC: 3, extraTurns: true, mld: false, maxTutors: 4,
+      info: 'Stärker als Precons: bis zu 3 Game Changer, keine Massen-Landzerstörung, keine frühen Zwei-Karten-Combos, keine Ketten aus Extra-Zügen.' },
+    { n: 4, name: 'Optimized', desc: 'Stark, kaum Limits', maxGC: Infinity, extraTurns: true, mld: true, maxTutors: Infinity,
+      info: 'Hohe Stärke ohne Einschränkungen außer der Bannliste – Game Changer, Tutoren und Combos sind erlaubt.' },
+    { n: 5, name: 'cEDH', desc: 'Kompetitiv', maxGC: Infinity, extraTurns: true, mld: true, maxTutors: Infinity,
+      info: 'Kompetitives Commander: auf Turniere und maximale Effizienz optimiert, ohne Einschränkungen außer der Bannliste.' },
   ],
 
   // Budget-Stufen für den Deck-Assistenten (in gewählter Währung)
