@@ -67,6 +67,45 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   check((await count()) === 5, 'Nochmal tippen entfernt die Karte wieder');
   if (SHOT) { await page.waitForTimeout(1500); await page.evaluate(() => document.querySelector('#sb-work').scrollIntoView()); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOT}/sb-pool.png` }); }
 
+  // Drag & Drop: Maus
+  const center = async (sel) => { await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(150); const r = await page.locator(sel).first().boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const freeCard = '#sb-grid .pcard:not(.on)';
+  let [x, y] = await center(freeCard);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 20, y + 10, { steps: 3 });
+  check(await page.isVisible('.sb-dock.show'), 'Beim Ziehen erscheint die Ablagefläche');
+  let [dx, dy] = await center('.sb-dock');
+  await page.mouse.move(dx, dy, { steps: 8 });
+  check(await page.$eval('.sb-dock', (e) => e.classList.contains('drop-over')), 'Ablagefläche leuchtet beim Drüberziehen');
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  check((await count()) === 6, `Karte per Maus ins Deck gezogen → ${await count()}`);
+  // Drag & Drop: Finger (lang drücken, dann ziehen)
+  const cdp = await ctx.newCDPSession(page);
+  [x, y] = await center(freeCard);
+  const touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+  await touch('touchStart', x, y);
+  await page.waitForTimeout(380);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', x + ((dx - x) * i) / 8, y + ((dy - y) * i) / 8);
+  await touch('touchEnd');
+  await page.waitForTimeout(400);
+  check((await count()) === 7, `Karte per Finger (gedrückt halten) ins Deck gezogen → ${await count()}`);
+  // Kurzes Wischen darf nicht ziehen
+  [x, y] = await center(freeCard);
+  await touch('touchStart', x, y);
+  for (let i = 1; i <= 5; i++) await touch('touchMove', x, y - i * 12);
+  await touch('touchEnd');
+  await page.waitForTimeout(300);
+  check((await count()) === 7 && !(await page.isVisible('.sb-dock.show')), 'Schnelles Wischen scrollt nur (kein Ziehen)');
+  // Kompakte Ansicht
+  await page.click('#sb-view [data-view="dense"]');
+  const cols = await page.$eval('#sb-grid', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
+  check(cols === 4, `Kompakte Ansicht: ${cols} Spalten am Handy`);
+  if (SHOT) { await page.evaluate(() => document.querySelector('#sb-grid').scrollIntoView()); await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOT}/sb-dense.png` }); }
+  await page.click('#sb-view [data-view="big"]');
+  // Wieder auf 5 zurück (Rest des Tests erwartet 5 + Sol Ring)
+  await page.click('#sb-grid .pcard.on >> nth=0');
+  await page.click('#sb-grid .pcard.on >> nth=0');
+
   // Schritte durchgehen: Artefakte → erstes Theme
   await page.click('#sb-next');
   check(/Artefakte/.test(await page.textContent('#sb-stephead h3')), 'Weiter → „Artefakte“');
@@ -117,6 +156,25 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
 
   // Mein Deck: auffüllen & Analyzer
   await page.click('.sb-mtabs [data-sbtab="deck"]');
+  // Aus dem Deck herausziehen
+  {
+    const before = await count();
+    const removed = await page.getAttribute('#sb-deck .sbd-line', 'data-drag-out');
+    await page.evaluate(() => { document.querySelector('#sb-deck .sbd-line').scrollIntoView({ block: 'start', behavior: 'instant' }); scrollBy({ top: -220, behavior: 'instant' }); });
+    await page.waitForTimeout(150);
+    const lb = await page.locator('#sb-deck .sbd-line').first().boundingBox();
+    const [lx, ly] = [lb.x + lb.width / 2, lb.y + lb.height / 2];
+    await page.mouse.move(lx - 60, ly); await page.mouse.down(); await page.mouse.move(lx - 40, ly + 10, { steps: 3 });
+    const [ox, oy] = await center('.sb-dock');
+    await page.mouse.move(ox, oy, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(300);
+    check((await count()) === before - 1, `Karte aus dem Deck gezogen → ${await count()}`);
+    await page.click('.sb-mtabs [data-sbtab="pool"]');
+    await page.fill('#sb-q', removed); await page.press('#sb-q', 'Enter'); await page.waitForTimeout(1200);
+    await page.fill('#sb-q', '');
+    check((await count()) === before, `„${removed}“ wieder hinzugefügt`);
+    await page.click('.sb-mtabs [data-sbtab="deck"]');
+  }
   await page.click('#sb-deck [data-sb="fill"]');
   check((await count()) === 99, `Mit Standardländern aufgefüllt: ${await count()}/99`);
   const targets = await page.$$eval('#sb-deck .sbd-t', (n) => n.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));

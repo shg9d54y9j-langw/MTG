@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28g">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28g">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28g">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28h">
+  <link rel="stylesheet" href="css/style.css?v=2026-11-28h">
+  <link rel="stylesheet" href="css/life.css?v=2026-11-28h">
 </head>
 <body>
   <header class="topbar">
@@ -336,7 +336,14 @@
                 <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                   <input id="sb-q" type="search" list="sb-q-list" placeholder="Karte suchen oder hinzufügen …" autocomplete="off" enterkeyhint="search"></div>
                 <datalist id="sb-q-list"></datalist>
-                <div class="chips sb-prices" id="sb-prices"></div>
+                <div class="sb-toolrow">
+                  <div class="chips sb-prices" id="sb-prices"></div>
+                  <div class="seg sb-view" id="sb-view" role="group" aria-label="Ansicht">
+                    <button type="button" data-view="big" aria-label="Große Karten">▢</button>
+                    <button type="button" data-view="dense" aria-label="Kompakt – mehr Karten">▦</button>
+                  </div>
+                </div>
+                <p class="sb-hint">Tippen = ins Deck · <b>Ziehen</b> = auf „Mein Deck“ ablegen <span class="touch-only">(am Handy kurz gedrückt halten)</span></p>
               </div>
               <div class="status" id="sb-status" aria-live="polite"></div>
               <div class="sb-grid" id="sb-grid"></div>
@@ -346,7 +353,7 @@
                 <button type="button" class="btn primary" id="sb-next">Weiter →</button>
               </div>
             </div>
-            <aside class="panel sb-deck" id="sb-deck"></aside>
+            <aside class="panel sb-deck" id="sb-deck" data-drop="deck"></aside>
           </div>
         </section>
       </div>
@@ -404,12 +411,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28g"></script>
-  <script src="js/data.js?v=2026-11-28g"></script>
-  <script src="js/api.js?v=2026-11-28g"></script>
-  <script src="js/cards.js?v=2026-11-28g"></script>
-  <script src="js/engine.js?v=2026-11-28g"></script>
-  <script src="js/life.js?v=2026-11-28g"></script>
-  <script src="js/app.js?v=2026-11-28g"></script>
+  <script src="data/precons.js?v=2026-11-28h"></script>
+  <script src="js/data.js?v=2026-11-28h"></script>
+  <script src="js/api.js?v=2026-11-28h"></script>
+  <script src="js/cards.js?v=2026-11-28h"></script>
+  <script src="js/engine.js?v=2026-11-28h"></script>
+  <script src="js/life.js?v=2026-11-28h"></script>
+  <script src="js/app.js?v=2026-11-28h"></script>
 </body>
 </html>
