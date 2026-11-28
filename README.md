@@ -48,6 +48,12 @@ Statische Website für MTG-Commander-Decks – ohne Server, ohne Build-Schritt.
 - **Pflichtkarten**: Karten, die unbedingt rein sollen (Farbidentität und Bannliste werden geprüft)
 - **Bildansicht wie bei Moxfield** (oder Liste): Karte antippen → günstigere Alternativen und Upgrades mit gleicher Rolle, inkl. Preisunterschied und Trend-Markierung, per Klick tauschen
 - **Bracket-Check** nach den offiziellen Commander-Brackets (Game Changer live von Scryfall, Extra-Züge, Massen-Landzerstörung, Tutoren); Empfehlungen aus EDHREC-Spieldaten inkl. Trend-Wert
+**Deck bauen → Selbst bauen**
+- Farbe oder Farbkombi wählen (mit Namen wie Golgari, Esper …), dann aus allen passenden Commandern wählen
+- Alle Vorschläge (EDHREC + Scryfall) als Kartenbilder mit Spielquote, Preis und Trend; Antippen nimmt eine Karte ins Deck oder heraus
+- Filter nach Rolle und Preis, Suche fügt jede beliebige Karte hinzu (Farbidentität/Bannliste geprüft)
+- „Mein Deck“: Kartenzahl, Preis, Rollen-Zähler mit Richtwerten, Manakurve, Standardländer, Auffüllen, Export, Analyzer; wird automatisch gespeichert
+
 **Assistent** (Commander finden per Fragebogen):
 1. Lieblingsfarben (genau oder als Obergrenze)
 2. Bracket 1–5
@@ -86,6 +92,7 @@ node test/live-qb.js              # Commander + Budget → Deck (Netz nötig)
 node test/live-deckview.js        # Pflichtkarten, Bildansicht, Alternativen & Tausch (Netz nötig)
 node test/partner.test.js         # Partner-Regeln mit echten Karten (Netz nötig)
 node test/live-partner.js         # Deck bauen mit Partner-Commandern (Netz nötig)
+node test/live-selfbuild.js       # Selbst bauen: Farben → Commander → Karten (Netz nötig)
 node test/life.js                 # Life Counter + App/Offline (lokaler Server)
 node test/live-life.js            # Commander-Hintergründe, Schriften, Animationen (Netz nötig)
 ```

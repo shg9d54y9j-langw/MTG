@@ -1224,6 +1224,343 @@
   }
 
   // =====================================================================
+  //  DECK BAUEN: Modus „Selbst bauen“ (Farben → Commander → Karten wählen)
+  // =====================================================================
+  const COMBOS = {
+    '': 'Farblos', w: 'Mono-Weiß', u: 'Mono-Blau', b: 'Mono-Schwarz', r: 'Mono-Rot', g: 'Mono-Grün',
+    wu: 'Azorius', ub: 'Dimir', br: 'Rakdos', rg: 'Gruul', wg: 'Selesnya', wb: 'Orzhov', ur: 'Izzet', bg: 'Golgari', wr: 'Boros', ug: 'Simic',
+    wub: 'Esper', ubr: 'Grixis', brg: 'Jund', wrg: 'Naya', wug: 'Bant', wbg: 'Abzan', wur: 'Jeskai', ubg: 'Sultai', wbr: 'Mardu', urg: 'Temur',
+    wubr: 'Vier Farben ohne Grün', ubrg: 'Vier Farben ohne Weiß', wbrg: 'Vier Farben ohne Blau', wurg: 'Vier Farben ohne Schwarz', wubg: 'Vier Farben ohne Rot',
+    wubrg: 'Alle fünf Farben',
+  };
+  const SB_TARGETS = [['land', 'Länder', 36], ['ramp', 'Rampe', 10], ['draw', 'Kartenvorteil', 10], ['interaction', 'Interaktion', 9], ['wipe', 'Board Wipes', 3]];
+  const SB_ROLES = [['all', 'Alle'], ['ramp', 'Rampe'], ['draw', 'Kartenvorteil'], ['interaction', 'Interaktion'], ['wipe', 'Wipes'], ['theme', 'Synergie'], ['land', 'Länder']];
+  const SB_PRICES = [[Infinity, 'Jeder Preis'], [1, '≤ 1 €'], [5, '≤ 5 €'], [20, '≤ 20 €']];
+  const sb = {
+    colors: new Set(), exact: true, cmdrs: [], cmdrShown: 36,
+    commander: null, pool: null, entryFor: null, deck: new Map(), basics: {},
+    role: 'all', cap: Infinity, q: '', shown: 60, loadRun: 0,
+  };
+  const sbKey = () => ['w', 'u', 'b', 'r', 'g'].filter((k) => sb.colors.has(k)).join('');
+
+  // Moduswahl
+  $('#build-mode').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-mode]');
+    if (!b) return;
+    $$('#build-mode button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#mode-auto').classList.toggle('hidden', b.dataset.mode !== 'auto');
+    $('#mode-self').classList.toggle('hidden', b.dataset.mode !== 'self');
+    store.set('buildMode', b.dataset.mode);
+    if (b.dataset.mode === 'self') sbUpdateResume();
+  });
+  if (store.get('buildMode', 'auto') === 'self') $('#build-mode [data-mode="self"]').click();
+
+  // Schritt 1: Farben
+  $('#sb-mana').innerHTML = D.COLORS.map((c) => `<button type="button" class="mana-btn ${c.k}" data-k="${c.k}">${c.k.toUpperCase()}<span>${esc(c.name)}</span></button>`).join('');
+  const sbCombo = () => { $('#sb-combo-name').textContent = COMBOS[sbKey()] || sbKey().toUpperCase(); };
+  $('#sb-mana').addEventListener('click', (ev) => {
+    const b = ev.target.closest('.mana-btn');
+    if (!b) return;
+    const k = b.dataset.k;
+    sb.colors.has(k) ? sb.colors.delete(k) : sb.colors.add(k);
+    b.classList.toggle('on', sb.colors.has(k));
+    sbCombo();
+  });
+  sbCombo();
+
+  // Schritt 2: Commander der Farbkombi
+  $('#sb-find').addEventListener('click', async () => {
+    const btn = $('#sb-find');
+    btn.disabled = true;
+    const key = sbKey() || 'c';
+    sb.exact = $('#sb-exact').checked;
+    const step = $('#sb-step-cmdr');
+    step.classList.remove('hidden');
+    $('#sb-cmdr-grid').innerHTML = '<div class="pwall-loading"><span></span><span></span><span></span></div>';
+    try {
+      sb.cmdrs = await api.search(`is:commander f:commander -is:digital id${sb.exact ? '=' : '<='}${key}`, { pages: 2, order: 'edhrec' });
+      sb.cmdrShown = 36;
+      $('#sb-cmdr-filter').value = '';
+      renderSbCmdrs();
+      step.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      $('#sb-cmdr-grid').innerHTML = `<p class="status error">${esc(e.message || e)}</p>`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  function renderSbCmdrs() {
+    const q = $('#sb-cmdr-filter').value.trim().toLowerCase();
+    const list = sb.cmdrs.filter((c) => !q || `${c.name} ${C.typeLine(c)}`.toLowerCase().includes(q));
+    $('#sb-cmdr-count').textContent = `${list.length} Commander · ${COMBOS[sbKey()] || ''}`;
+    $('#sb-cmdr-grid').innerHTML = list.slice(0, sb.cmdrShown).map((c, i) => `<button type="button" class="sb-cmdr" data-pick="${esc(c.name)}" style="animation-delay:${Math.min(i, 12) * 0.03}s">
+      <img loading="lazy" src="${esc(C.image(c))}" alt="" data-img="${esc(C.image(c, 'large'))}">
+      <span class="nm">${esc(c.name)}</span>
+      <span class="tags">${pips((c.color_identity || []).map((x) => x.toLowerCase()))}${C.price(c, state.cur) != null ? ` <span class="tag">${fmt(C.price(c, state.cur))}</span>` : ''}</span>
+    </button>`).join('') || '<p class="sub">Keine Commander gefunden.</p>';
+    $('#sb-cmdr-more').classList.toggle('hidden', list.length <= sb.cmdrShown);
+  }
+  $('#sb-cmdr-filter').addEventListener('input', () => { sb.cmdrShown = 36; renderSbCmdrs(); });
+  $('#sb-cmdr-more').addEventListener('click', () => { sb.cmdrShown += 36; renderSbCmdrs(); });
+  $('#sb-cmdr-grid').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-pick]');
+    if (!b) return;
+    const card = sb.cmdrs.find((c) => c.name === b.dataset.pick);
+    if (card) startWork(card, []);
+  });
+
+  // Schritt 3: Arbeitsbereich
+  async function startWork(card, restore) {
+    sb.commander = card;
+    sb.deck = new Map();
+    sb.basics = {};
+    sb.role = 'all'; sb.cap = Infinity; sb.q = ''; sb.shown = 60;
+    $('#sb-q').value = '';
+    $('#sb-step-colors').classList.add('hidden');
+    $('#sb-step-cmdr').classList.add('hidden');
+    $('#sb-work').classList.remove('hidden');
+    $('#sb-cmdr-img').src = C.image(card);
+    $('#sb-cmdr-img').dataset.img = C.image(card, 'large');
+    $('#sb-cmdr-name').textContent = card.name;
+    const ci = (card.color_identity || []).map((x) => x.toLowerCase());
+    $('#sb-cmdr-tags').innerHTML = `${pips(ci)} <span class="tag">${esc(COMBOS[['w', 'u', 'b', 'r', 'g'].filter((k) => ci.includes(k)).join('')] || '')}</span>`;
+    renderSbTools();
+    renderSbDeck();
+    $('#sb-work').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const run = ++sb.loadRun;
+    $('#sb-grid').innerHTML = '';
+    setStatus($('#sb-status'), 'Lade Vorschläge …', 'busy');
+    try {
+      const res = await E.suggestions({ commanders: [card], cur: state.cur, status: (m) => run === sb.loadRun && setStatus($('#sb-status'), m, 'busy') });
+      if (run !== sb.loadRun) return;
+      sb.pool = res.entries;
+      sb.entryFor = res.entryFor;
+      setStatus($('#sb-status'), `${res.entries.length} Vorschläge${res.edhrecUsed ? ' · mit EDHREC-Spieldaten' : ''}`);
+      // gespeichertes Deck wiederherstellen
+      if (restore && restore.length) {
+        const names = restore.filter(([n]) => !D.BASICS_SET.has(n)).map(([n]) => n);
+        const { cards } = await api.getCards(names);
+        restore.forEach(([n, q]) => {
+          if (D.BASICS_SET.has(n)) { sb.basics[n] = q; return; }
+          const c = cards.get(n.toLowerCase());
+          if (c) sb.deck.set(c.name, sb.pool.find((e) => e.card.name === c.name) || sb.entryFor(c));
+        });
+      }
+      renderSbGrid();
+      renderSbDeck();
+    } catch (e) {
+      setStatus($('#sb-status'), e.message || String(e), 'error');
+    }
+  }
+  $('#sb-change').addEventListener('click', () => {
+    $('#sb-work').classList.add('hidden');
+    $('#sb-step-colors').classList.remove('hidden');
+    if (sb.cmdrs.length) $('#sb-step-cmdr').classList.remove('hidden');
+    sbUpdateResume();
+    $('#sb-step-colors').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  function renderSbTools() {
+    $('#sb-roles').innerHTML = SB_ROLES.map(([k, n]) => `<button type="button" class="chip${sb.role === k ? ' on' : ''}" data-role="${k}">${n}</button>`).join('');
+    $('#sb-prices').innerHTML = SB_PRICES.map(([v, n], i) => `<button type="button" class="chip${sb.cap === v ? ' on' : ''}" data-cap="${i}">${n}</button>`).join('');
+  }
+  $('#sb-roles').addEventListener('click', (ev) => { const b = ev.target.closest('[data-role]'); if (!b) return; sb.role = b.dataset.role; sb.shown = 60; renderSbTools(); renderSbGrid(); });
+  $('#sb-prices').addEventListener('click', (ev) => { const b = ev.target.closest('[data-cap]'); if (!b) return; sb.cap = SB_PRICES[+b.dataset.cap][0]; sb.shown = 60; renderSbTools(); renderSbGrid(); });
+  $('#sb-more').addEventListener('click', () => { sb.shown += 60; renderSbGrid(); });
+
+  // Suche: filtert die Vorschläge; Enter fügt eine beliebige Karte hinzu
+  let sbT;
+  $('#sb-q').addEventListener('input', (ev) => {
+    clearTimeout(sbT);
+    sbT = setTimeout(async () => {
+      sb.q = ev.target.value.trim().toLowerCase();
+      sb.shown = 60;
+      renderSbGrid();
+      try { $('#sb-q-list').innerHTML = (await api.autocomplete(sb.q)).map((n) => `<option value="${esc(n)}">`).join(''); } catch { /* offline */ }
+    }, 220);
+  });
+  $('#sb-q').addEventListener('keydown', async (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    const name = ev.target.value.trim();
+    if (!name) return;
+    const inPool = sb.pool?.find((e) => e.card.name.toLowerCase() === name.toLowerCase());
+    if (inPool) return toggleSb(inPool.card.name, true);
+    const card = await api.getCard(name).catch(() => null);
+    if (!card) return setStatus($('#sb-status'), `„${name}“ nicht gefunden.`, 'error');
+    const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
+    if (!C.withinIdentity(card, ci)) return setStatus($('#sb-status'), `${card.name} passt nicht zur Farbidentität deines Commanders.`, 'error');
+    if (card.legalities?.commander === 'banned') return setStatus($('#sb-status'), `${card.name} ist im Commander gebannt.`, 'error');
+    const entry = sb.entryFor ? sb.entryFor(card) : { card, tags: C.classify(card), role: E.roleOf(C.classify(card)), price: C.price(card, state.cur) };
+    sb.deck.set(card.name, entry);
+    ev.target.value = '';
+    sb.q = '';
+    setStatus($('#sb-status'), `${card.name} hinzugefügt ✓`);
+    renderSbGrid();
+    renderSbDeck();
+  });
+
+  function sbFiltered() {
+    if (!sb.pool) return [];
+    return sb.pool.filter((e) => (sb.role === 'all' || e.role === sb.role)
+      && (!isFinite(sb.cap) || (e.price != null && e.price <= sb.cap))
+      && (!sb.q || e.card.name.toLowerCase().includes(sb.q) || C.typeLine(e.card).toLowerCase().includes(sb.q)));
+  }
+
+  function renderSbGrid() {
+    const list = sbFiltered();
+    $('#sb-grid').innerHTML = list.slice(0, sb.shown).map((e) => {
+      const on = sb.deck.has(e.card.name);
+      return `<button type="button" class="pcard${on ? ' on' : ''}" data-toggle="${esc(e.card.name)}" aria-pressed="${on}" title="${on ? 'Aus dem Deck entfernen' : 'Ins Deck nehmen'}">
+        <img loading="lazy" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}" data-img="${esc(C.image(e.card, 'large'))}">
+        ${e.inclusion != null ? `<span class="pc-incl" title="Spielquote laut EDHREC">${Math.round(e.inclusion * 100)} %</span>` : ''}
+        ${(e.trend || 0) > 1 ? '<span class="pc-trend" title="Im Trend">🔥</span>' : ''}
+        <span class="pc-price">${e.price != null ? fmt(e.price) : '–'}</span>
+        <span class="pc-check" aria-hidden="true">${on ? '✓' : '+'}</span>
+      </button>`;
+    }).join('') || (sb.pool ? '<p class="sub">Keine Karten für diesen Filter. Mit Enter kannst du jede Karte direkt hinzufügen.</p>' : '');
+    $('#sb-more').classList.toggle('hidden', list.length <= sb.shown);
+  }
+
+  function toggleSb(name, forceAdd) {
+    const entry = sb.pool?.find((e) => e.card.name === name) || sb.deck.get(name);
+    if (!entry) return;
+    if (sb.deck.has(name) && !forceAdd) sb.deck.delete(name);
+    else sb.deck.set(name, entry);
+    const tile = $(`#sb-grid [data-toggle="${CSS.escape(name)}"]`);
+    if (tile) {
+      const on = sb.deck.has(name);
+      tile.classList.toggle('on', on);
+      tile.setAttribute('aria-pressed', on);
+      $('.pc-check', tile).textContent = on ? '✓' : '+';
+      if (motion()) tile.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(.2,.9,.3,1.4)' });
+    }
+    renderSbDeck();
+  }
+  const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#sb-grid').addEventListener('click', (ev) => { const b = ev.target.closest('[data-toggle]'); if (b) toggleSb(b.dataset.toggle); });
+
+  function sbTotal() {
+    const basics = Object.values(sb.basics).reduce((s, n) => s + n, 0);
+    return { cards: sb.deck.size + basics, basics, price: [...sb.deck.values()].reduce((s, e) => s + (e.price || 0), 0) };
+  }
+
+  function renderSbDeck() {
+    if (!sb.commander) return;
+    const t = sbTotal();
+    const counts = {};
+    sb.deck.forEach((e) => (counts[e.role] = (counts[e.role] || 0) + 1));
+    counts.land = (counts.land || 0) + t.basics;
+    const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
+    const basicKeys = ci.length ? ci : ['c'];
+    const groups = GROUPS.map(([role, name]) => ({ role, name, items: [...sb.deck.values()].filter((e) => e.role === role).sort((a, b) => (a.card.cmc || 0) - (b.card.cmc || 0)) })).filter((g) => g.items.length);
+    const curve = [0, 0, 0, 0, 0, 0, 0, 0];
+    sb.deck.forEach((e) => { if (e.role !== 'land') curve[Math.min(7, Math.floor(e.card.cmc || 0))]++; });
+    const maxC = Math.max(1, ...curve);
+    $('#sb-mtab-count').textContent = `${t.cards}/99`;
+    $('#sb-deck').innerHTML = `
+      <div class="sbd-head"><div><div class="kicker">Mein Deck</div><div class="sbd-count"><b>${t.cards}</b> / 99 <small>+ Commander</small></div></div>
+        <div class="sbd-price">${fmt(t.price)}</div></div>
+      <div class="sbd-bar"><span style="width:${Math.min(100, (t.cards / 99) * 100)}%"></span></div>
+      <div class="sbd-targets">${SB_TARGETS.map(([k, n, target]) => {
+        const v = counts[k] || 0;
+        const cls = v >= target ? 'ok' : v >= target * 0.6 ? 'mid' : '';
+        return `<div class="sbd-t ${cls}"><span>${n}</span><b>${v}<small>/${target}</small></b><i style="width:${Math.min(100, (v / target) * 100)}%"></i></div>`;
+      }).join('')}</div>
+      <div class="sbd-curve">${curve.map((n, i) => `<div><span style="height:${(n / maxC) * 100}%"></span><small>${i === 7 ? '7+' : i}</small></div>`).join('')}</div>
+      <div class="sbd-basics"><span>Standardländer</span>${basicKeys.map((k) => {
+        const name = D.BASICS[k];
+        return `<div class="sbd-basic"><i class="pip ${k}"></i><button type="button" data-basic="${name}" data-d="-1" aria-label="${name} weniger">−</button><b>${sb.basics[name] || 0}</b><button type="button" data-basic="${name}" data-d="1" aria-label="${name} mehr">+</button></div>`;
+      }).join('')}</div>
+      <div class="sbd-actions">
+        <button type="button" class="btn small" data-sb="fill">Mit Ländern auf 99 auffüllen</button>
+        <button type="button" class="btn small primary" data-sb="copy">Liste kopieren</button>
+        <button type="button" class="btn small" data-sb="analyze">Im Analyzer prüfen</button>
+        <button type="button" class="btn small ghost" data-sb="clear">Leeren</button>
+      </div>
+      <p class="status" id="sb-msg"></p>
+      ${groups.length ? groups.map((g) => `<div class="sbd-group"><h4>${esc(g.name)} <span>${g.items.length}</span></h4>
+        ${g.items.map((e) => `<div class="sbd-line"><a href="${esc(e.card.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(C.image(e.card))}">${esc(e.card.name)}</a><span>${e.price != null ? fmt(e.price) : ''}</span><button type="button" data-remove="${esc(e.card.name)}" aria-label="${esc(e.card.name)} entfernen">−</button></div>`).join('')}</div>`).join('')
+        : '<p class="sub sbd-empty">Tippe links auf Karten, um sie ins Deck zu nehmen.</p>'}`;
+    saveSb();
+  }
+
+  $('#sb-deck').addEventListener('click', (ev) => {
+    const r = ev.target.closest('[data-remove]');
+    if (r) return toggleSb(r.dataset.remove);
+    const bb = ev.target.closest('[data-basic]');
+    if (bb) {
+      const n = bb.dataset.basic;
+      sb.basics[n] = Math.max(0, (sb.basics[n] || 0) + +bb.dataset.d);
+      return renderSbDeck();
+    }
+    const a = ev.target.closest('[data-sb]');
+    if (!a) return;
+    const act = a.dataset.sb;
+    if (act === 'fill') {
+      const free = 99 - sbTotal().cards;
+      if (free <= 0) return setStatus($('#sb-msg'), 'Das Deck ist schon voll.');
+      if (free > 45 && !confirm(`Es fehlen noch ${free} Karten. Wirklich alles mit Standardländern auffüllen?`)) return;
+      const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
+      const keys = ci.length ? ci : ['c'];
+      const pipsSum = Object.fromEntries(keys.map((k) => [k, 1]));
+      sb.deck.forEach((e) => { const p = C.pips(e.card); keys.forEach((k) => (pipsSum[k] += p[k] || 0)); });
+      const totalPips = Object.values(pipsSum).reduce((s, n) => s + n, 0);
+      let left = free;
+      keys.forEach((k, i) => {
+        const n = i === keys.length - 1 ? left : Math.round((free * pipsSum[k]) / totalPips);
+        sb.basics[D.BASICS[k]] = (sb.basics[D.BASICS[k]] || 0) + n;
+        left -= n;
+      });
+      renderSbDeck();
+      return setStatus($('#sb-msg'), `${free} Standardländer ergänzt ✓`);
+    }
+    if (act === 'copy') return copyText(sbText(), $('#sb-msg'));
+    if (act === 'analyze') {
+      deckArea.value = sbText();
+      store.set('decklist', deckArea.value);
+      $('#cmdr-input').value = '';
+      showTab('analyze');
+      return scrollTo({ top: 0 });
+    }
+    if (act === 'clear') {
+      if (!confirm('Alle Karten aus dem Deck entfernen?')) return;
+      sb.deck.clear();
+      sb.basics = {};
+      renderSbGrid();
+      renderSbDeck();
+    }
+  });
+
+  const sbText = () => listText([sb.commander], [...[...sb.deck.values()].map((e) => [e.card.name, 1]), ...Object.entries(sb.basics).filter(([, n]) => n > 0)]);
+
+  // Speichern & Fortsetzen
+  function saveSb() {
+    if (!sb.commander) return;
+    store.set('selfbuild', { commander: sb.commander.name, cards: [...[...sb.deck.keys()].map((n) => [n, 1]), ...Object.entries(sb.basics).filter(([, n]) => n > 0)] });
+  }
+  function sbUpdateResume() {
+    const saved = store.get('selfbuild', null);
+    const btn = $('#sb-resume');
+    btn.classList.toggle('hidden', !saved || !saved.commander);
+    if (saved && saved.commander) btn.textContent = `Weiterbauen: ${saved.commander} (${saved.cards.reduce((s, [, q]) => s + q, 0)} Karten)`;
+  }
+  $('#sb-resume').addEventListener('click', async () => {
+    const saved = store.get('selfbuild', null);
+    if (!saved) return;
+    const card = await api.getCard(saved.commander).catch(() => null);
+    if (card) startWork(card, saved.cards);
+  });
+
+  // Mobile Tabs: Vorschläge / Mein Deck
+  $('#sb-work').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-sbtab]');
+    if (!b) return;
+    $$('[data-sbtab]').forEach((x) => x.classList.toggle('on', x === b));
+    $('#sb-work').classList.toggle('show-deck', b.dataset.sbtab === 'deck');
+  });
+
+  // =====================================================================
   //  LIFE COUNTER (Startseite) & APP-FUNKTIONEN
   // =====================================================================
   const lifeSel = { n: 4, l: 40 };
@@ -1245,6 +1582,11 @@
   const hash = location.hash.slice(1);
   if (hash === 'life') { showTab('life'); MTG.life.open({ resume: true }); }
   else if (['home', 'build', 'analyze', 'precon', 'new', 'wizard'].includes(hash)) showTab(hash);
+  // Links wie …#build auch bei bereits geöffneter App
+  addEventListener('hashchange', () => {
+    const h = location.hash.slice(1);
+    if (['home', 'build', 'analyze', 'precon', 'new', 'wizard'].includes(h)) showTab(h);
+  });
 
   // Startseite: Kacheln öffnen die Bereiche
   $('#tab-home').addEventListener('click', (ev) => {

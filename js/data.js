@@ -128,4 +128,5 @@ MTG.data = {
   ],
 
   BASICS: { w: 'Plains', u: 'Island', b: 'Swamp', r: 'Mountain', g: 'Forest', c: 'Wastes' },
+  BASICS_SET: new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes']),
 };
