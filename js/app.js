@@ -553,7 +553,7 @@
       if (!ideas.length) { box.innerHTML = '<p class="sub">Keine passenden Alternativen gefunden.</p>'; return; }
       const nonland = r.entries.filter((e) => !e.tags.has('land')).length;
       box.innerHTML = `<div class="cmdr-grid">${ideas.map((e, i) => `<div class="cmdr-card">
-        <img loading="lazy" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}" data-img="${esc(C.image(e.card, 'large'))}">
+        <img loading="lazy" draggable="false" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}" data-img="${esc(C.image(e.card, 'large'))}">
         <div class="nm">${esc(e.card.name)}</div>
         <div class="tags">${pips((e.card.color_identity || []).map((x) => x.toLowerCase()))} <span class="tag">${fmt(e.price, r.cur)}</span></div>
         <div class="themes">${[...e.sources].map((s) => `<span class="tag ${s === 'Schon im Deck' ? 'good' : 'accent'}">${esc(s)}</span>`).join('')}</div>
@@ -1437,6 +1437,21 @@
     $('#sb-step-colors').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  sb.view = store.get('sbView', 'big');
+  function renderSbView() {
+    $('#sb-grid').classList.toggle('dense', sb.view === 'dense');
+    $$('#sb-view [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === sb.view));
+  }
+  renderSbView();
+  $('#sb-view').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-view]');
+    if (!b) return;
+    sb.view = b.dataset.view;
+    store.set('sbView', sb.view);
+    sb.shown = sb.view === 'dense' ? 120 : 60;
+    renderSbView();
+    renderSbGrid();
+  });
   function renderSbTools() {
     $('#sb-prices').innerHTML = SB_PRICES.map(([v, n], i) => `<button type="button" class="chip${sb.cap === v ? ' on' : ''}" data-cap="${i}">${n}</button>`).join('');
   }
@@ -1591,6 +1606,114 @@
   const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#sb-grid').addEventListener('click', (ev) => { const b = ev.target.closest('[data-toggle]'); if (b) toggleSb(b.dataset.toggle); });
 
+  // ---------------- Drag & Drop: Karten ins Deck ziehen ----------------
+  // Maus: sofort ziehen · Touch: kurz gedrückt halten, dann ziehen (normales Wischen scrollt weiter)
+  const dock = document.createElement('div');
+  dock.className = 'sb-dock';
+  dock.setAttribute('aria-hidden', 'true');
+  document.body.append(dock);
+  const dg = { p: null, active: false, ghost: null, over: null, suppress: false, timer: 0 };
+  function dropTargetAt(x, y, kind) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    if (kind === 'add') return el.closest('[data-drop="deck"], .sb-mtabs [data-sbtab="deck"]');
+    return el.closest('[data-drop="out"], #sb-pool');
+  }
+  function dragBegin() {
+    const p = dg.p;
+    dg.active = true;
+    clearTimeout(dg.timer);
+    const r = p.el.getBoundingClientRect();
+    const g = document.createElement('div');
+    g.className = 'sb-ghost' + (p.kind === 'out' ? ' line' : '');
+    g.innerHTML = p.img ? `<img src="${esc(p.img)}" alt="">` : `<span>${esc(p.name)}</span>`;
+    g.style.width = (p.img ? Math.min(r.width, 150) : Math.min(r.width, 260)) + 'px';
+    document.body.append(g);
+    dg.ghost = g;
+    dg.offX = Math.min(r.width, 150) / 2; dg.offY = p.img ? 40 : 18;
+    p.el.classList.add('dragging');
+    dock.dataset.drop = p.kind === 'add' ? 'deck' : 'out';
+    dock.innerHTML = p.kind === 'add' ? `<b>⬇</b> Hier ablegen – ins Deck <small>${esc(p.name)}</small>` : '<b>✕</b> Hier ablegen – entfernen';
+    dock.classList.add('show');
+    document.body.classList.add('sb-dragging', p.kind === 'add' ? 'drag-add' : 'drag-out');
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch { /* egal */ }
+    dragMove(p.x, p.y);
+  }
+  function dragMove(x, y) {
+    dg.ghost.style.transform = `translate(${x - dg.offX}px, ${y - dg.offY}px) rotate(-4deg)`;
+    const t = dropTargetAt(x, y, dg.p.kind === 'add' ? 'add' : 'out');
+    if (t !== dg.over) {
+      if (dg.over) dg.over.classList.remove('drop-over');
+      if (t) t.classList.add('drop-over');
+      dg.over = t;
+    }
+  }
+  function dragEnd(drop) {
+    const p = dg.p;
+    clearTimeout(dg.timer);
+    dg.p = null;
+    if (!dg.active) return;
+    dg.active = false;
+    dg.suppress = true;
+    setTimeout(() => (dg.suppress = false), 60);
+    const target = drop ? dg.over : null;
+    if (dg.over) dg.over.classList.remove('drop-over');
+    dg.over = null;
+    p.el.classList.remove('dragging');
+    dock.classList.remove('show');
+    document.body.classList.remove('sb-dragging', 'drag-add', 'drag-out');
+    const g = dg.ghost;
+    dg.ghost = null;
+    if (target) {
+      if (p.kind === 'add' && !sb.deck.has(p.name)) toggleSb(p.name);
+      if (p.kind === 'out' && sb.deck.has(p.name)) toggleSb(p.name);
+      const dest = p.kind === 'add' ? ($('#sb-deck').offsetParent ? $('#sb-deck .sbd-count') : $('#sb-mtab-count')) : null;
+      if (dest && motion()) {
+        const d = dest.getBoundingClientRect();
+        g.animate([{ opacity: 1 }, { transform: `translate(${d.left}px, ${d.top}px) scale(.15)`, opacity: 0.2 }], { duration: 320, easing: 'cubic-bezier(.5,0,.8,.4)' }).onfinish = () => g.remove();
+        const bump = $('#sb-mtab-count');
+        if (bump) bump.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 380, delay: 220 });
+      } else g.remove();
+    } else if (motion()) {
+      g.animate([{ opacity: 1 }, { opacity: 0, transform: g.style.transform + ' scale(.6)' }], { duration: 180 }).onfinish = () => g.remove();
+    } else g.remove();
+  }
+  function onDragDown(ev) {
+    if (ev.button > 0 || !sb.commander) return;
+    const card = ev.target.closest('#sb-grid [data-toggle]');
+    const line = !card && ev.target.closest('#sb-deck [data-drag-out]');
+    if (!card && !line) return;
+    if (line && ev.target.closest('button, a')) {
+      // Links/Knöpfe in der Deckliste: nur per Maus ziehbar
+      if (ev.pointerType !== 'mouse' || ev.target.closest('button')) return;
+    }
+    const name = card ? card.dataset.toggle : line.dataset.dragOut;
+    if (card && sb.deck.has(name)) return; // schon im Deck: Tippen entfernt sie
+    const img = card ? card.querySelector('img')?.src : '';
+    dg.p = { el: card || line, kind: card ? 'add' : 'out', name, img, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, id: ev.pointerId, type: ev.pointerType };
+    if (ev.pointerType !== 'mouse') dg.timer = setTimeout(() => dg.p && dragBegin(), 260);
+  }
+  document.addEventListener('pointerdown', onDragDown);
+  document.addEventListener('pointermove', (ev) => {
+    const p = dg.p;
+    if (!p || ev.pointerId !== p.id) return;
+    p.x = ev.clientX; p.y = ev.clientY;
+    const dist = Math.hypot(p.x - p.sx, p.y - p.sy);
+    if (!dg.active) {
+      if (p.type === 'mouse' && dist > 6) dragBegin();
+      else if (p.type !== 'mouse' && dist > 10) { clearTimeout(dg.timer); dg.p = null; } // Wischen = scrollen
+      return;
+    }
+    ev.preventDefault();
+    dragMove(p.x, p.y);
+  });
+  document.addEventListener('pointerup', (ev) => { if (dg.p && ev.pointerId === dg.p.id) dragEnd(true); });
+  document.addEventListener('pointercancel', (ev) => { if (dg.p && ev.pointerId === dg.p.id) dragEnd(false); });
+  document.addEventListener('touchmove', (ev) => { if (dg.active) ev.preventDefault(); }, { passive: false });
+  document.addEventListener('click', (ev) => { if (dg.suppress) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', (ev) => { if (dg.p || ev.target.closest('#sb-grid .pcard')) ev.preventDefault(); });
+  document.addEventListener('dragstart', (ev) => { if (ev.target.closest && ev.target.closest('#sb-grid, #sb-deck')) ev.preventDefault(); });
+
   function sbTotal() {
     const basics = Object.values(sb.basics).reduce((s, n) => s + n, 0);
     return { cards: sb.deck.size + basics, basics, price: [...sb.deck.values()].reduce((s, e) => s + (e.price || 0), 0) };
@@ -1631,8 +1754,8 @@
       </div>
       <p class="status" id="sb-msg"></p>
       ${groups.length ? groups.map((g) => `<div class="sbd-group"><h4>${esc(g.name)} <span>${g.items.length}</span></h4>
-        ${g.items.map((e) => `<div class="sbd-line"><a href="${esc(e.card.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(C.image(e.card))}">${esc(e.card.name)}</a><span>${e.price != null ? fmt(e.price) : ''}</span><button type="button" data-remove="${esc(e.card.name)}" aria-label="${esc(e.card.name)} entfernen">−</button></div>`).join('')}</div>`).join('')
-        : '<p class="sub sbd-empty">Tippe links auf Karten, um sie ins Deck zu nehmen.</p>'}`;
+        ${g.items.map((e) => `<div class="sbd-line" data-drag-out="${esc(e.card.name)}"><a href="${esc(e.card.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(C.image(e.card))}">${esc(e.card.name)}</a><span>${e.price != null ? fmt(e.price) : ''}</span><button type="button" data-remove="${esc(e.card.name)}" aria-label="${esc(e.card.name)} entfernen">−</button></div>`).join('')}</div>`).join('')
+        : '<div class="sbd-empty sbd-dropzone">Karten hierher ziehen<br><small>oder in den Vorschlägen antippen</small></div>'}`;
     saveSb();
   }
 

@@ -959,3 +959,45 @@ html.sheet-open { overflow: hidden; }
 .sb-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
 .sb-nav .btn:disabled { opacity: .4; pointer-events: none; }
 .sb-pool, .sb-deck { min-width: 0; }
+
+/* Selbst bauen: Ansicht, Drag & Drop */
+.sb-toolrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sb-view { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.sb-view button { width: 34px; height: 30px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 1rem; cursor: pointer; }
+.sb-view button.on { background: var(--accent-grad); color: var(--on-accent); }
+.sb-hint { margin: 0; font-size: .78rem; color: var(--muted); }
+.sb-hint b { color: var(--text-2); }
+.touch-only { display: none; }
+@media (hover: none) { .touch-only { display: inline; } }
+.sb-grid.dense { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.sb-grid.dense .pc-price, .sb-grid.dense .pc-incl { font-size: .58rem; padding: 1px 5px; bottom: 4px; }
+.sb-grid.dense .pc-incl { left: 4px; } .sb-grid.dense .pc-price { right: 4px; }
+.sb-grid.dense .pc-check { width: 22px; height: 22px; font-size: .8rem; top: 4px; right: 4px; }
+.sb-grid.dense .pc-trend { display: none; }
+.sb-grid .pcard { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pcard.dragging, .sbd-line.dragging { opacity: .35; transform: scale(.94); }
+.sbd-line { cursor: grab; }
+.sb-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; border-radius: 6px; overflow: hidden; box-shadow: 0 24px 48px -12px rgba(0,0,0,.9), 0 0 0 2px rgba(var(--glow), .8); will-change: transform; }
+.sb-ghost img { display: block; width: 100%; }
+.sb-ghost.line { padding: 10px 14px; border-radius: 12px; background: var(--surface-3); font-weight: 700; color: var(--text); }
+body.sb-dragging, body.sb-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.sb-dock { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 999; transform: translate(-50%, 140%); opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; padding: 18px 26px; min-width: min(420px, calc(100vw - 32px)); justify-content: center; border-radius: 22px;
+  background: rgba(14, 15, 22, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 2px dashed rgba(var(--glow), .6); color: var(--text); font-weight: 750;
+  transition: transform .28s var(--spring), opacity .2s, background .2s; }
+.sb-dock b { font-size: 1.3rem; color: var(--accent-text); }
+.sb-dock small { color: var(--muted); font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-dock.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.sb-dock[data-drop="out"] { border-color: rgba(255, 90, 90, .7); }
+.sb-dock[data-drop="out"] b { color: #ff7a7a; }
+.sb-dock.drop-over { background: var(--accent-grad); color: var(--on-accent); border-style: solid; transform: translate(-50%, 0) scale(1.05); }
+.sb-dock.drop-over b, .sb-dock.drop-over small { color: var(--on-accent); }
+.sb-dock[data-drop="out"].drop-over { background: linear-gradient(135deg, #ff6b6b, #c92a2a); color: #fff; }
+body.drag-add .sb-deck { box-shadow: 0 0 0 2px rgba(var(--glow), .45); }
+.sb-deck.drop-over { box-shadow: 0 0 0 3px var(--accent), 0 0 40px -8px rgba(var(--glow), .8) !important; }
+.sb-mtabs [data-sbtab="deck"].drop-over { background: var(--accent-grad); color: var(--on-accent); transform: scale(1.04); }
+body.drag-out #sb-pool.drop-over .sb-grid { outline: 2px dashed rgba(255, 90, 90, .6); outline-offset: 6px; border-radius: 12px; }
+.sbd-dropzone { margin-top: 12px; padding: 28px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 16px; color: var(--muted); font-weight: 650; }
+.sbd-dropzone small { font-weight: 500; }
+body.drag-add .sbd-dropzone { border-color: rgba(var(--glow), .6); color: var(--accent-text); }
+@media (max-width: 760px) { .sb-grid.dense { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; } }
