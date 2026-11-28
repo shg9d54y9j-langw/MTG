@@ -163,7 +163,10 @@ MTG.api = (() => {
         };
         const key = cv.name.toLowerCase();
         const prev = map.get(key);
+        // In welchen EDHREC-Listen die Karte steht (z. B. „Top Cards“, „High Synergy Cards“)
+        entry.lists = [...new Set([...(prev?.lists || []), list.tag || list.header || ''].filter(Boolean))];
         if (!prev || prev.inclusion < entry.inclusion) map.set(key, entry);
+        else prev.lists = entry.lists;
       });
     });
     const result = map.size ? map : null;

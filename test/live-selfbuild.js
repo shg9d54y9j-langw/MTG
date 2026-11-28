@@ -79,6 +79,13 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   const themeCount = await page.$$eval('#sb-grid .pcard', (n) => n.length);
   check(themeCount > 0, `Theme „${themeName}“: ${themeCount} Karten (${(await page.textContent('#sb-status')).trim()})`);
   if (SHOT) { await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOT}/sb-theme.png` }); }
+  const stepIdx = (n) => page.$$eval('#sb-steps .sb-stepbtn .sn', (els, n) => els.findIndex((x) => x.textContent === n), n);
+  await page.click(`#sb-steps [data-step="${await stepIdx('Top Cards')}"]`);
+  const topIncl = await page.$$eval('#sb-grid .pc-incl', (n) => n.slice(0, 8).map((x) => parseInt(x.textContent, 10)));
+  check(topIncl.length > 0 && topIncl.every((v, i) => !i || v <= topIncl[i - 1]), `Top Cards nach Spielquote: ${topIncl.join(', ')} %`);
+  await page.click('#sb-next');
+  check(/High Synergy/.test(await page.textContent('#sb-stephead h3')), `High Synergy: ${await page.$$eval('#sb-grid .pcard', (n) => n.length)} Karten, z. B. ${await page.$$eval('#sb-grid .pcard', (n) => n.slice(0, 3).map((x) => x.dataset.toggle).join(', '))}`);
+  if (SHOT) { await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOT}/sb-syn.png` }); }
   const rampIdx = await page.$$eval('#sb-steps .sb-stepbtn .sn', (n) => n.findIndex((x) => x.textContent === 'Rampe'));
   await page.click(`#sb-steps [data-step="${rampIdx}"]`);
   const shown = await page.$$eval('#sb-grid .pcard', (n) => n.length);
