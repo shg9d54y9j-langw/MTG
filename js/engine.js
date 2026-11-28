@@ -620,7 +620,31 @@ MTG.engine = (() => {
       return { card: c, tags, role: roleOf(tags), score: score(c, ctx), price: C.price(c, cur), inclusion: e ? e.inclusion : null, synergy: e ? e.synergy : null, trend: e?.trend || 0 };
     };
     const entries = [...pool.values()].filter((c) => !C.isBasic(c)).map(entryFor).sort((a, b) => b.score - a.score);
-    return { entries, edhrecUsed: !!edh, identity: id, entryFor };
+    const byName = new Map(entries.map((e) => [e.card.name.toLowerCase(), e]));
+    const cmdrNames = new Set(commanders.map((c) => c.name.toLowerCase()));
+
+    // Karten einer EDHREC-Themenseite für diesen Commander (z. B. „reanimator“)
+    async function themeCards(slug) {
+      const map = await api.edhrec(commanders, slug);
+      if (!map) return [];
+      const missing = [...map.keys()].filter((k) => !byName.has(k) && !cmdrNames.has(k));
+      if (missing.length) {
+        const { cards } = await api.getCards(missing.map((k) => map.get(k).name));
+        cards.forEach((c) => {
+          if (C.isBasic(c) || !C.withinIdentity(c, id) || c.legalities?.commander === 'banned') return;
+          const e = entryFor(c);
+          byName.set(c.name.toLowerCase(), e);
+          entries.push(e);
+        });
+      }
+      const out = [];
+      map.forEach((t, key) => {
+        const e = byName.get(key);
+        if (e && !cmdrNames.has(key)) out.push({ e, rank: t.inclusion + Math.max(0, t.synergy) * 1.5 });
+      });
+      return out.sort((a, b) => b.rank - a.rank).map((x) => x.e);
+    }
+    return { entries, edhrecUsed: !!edh, identity: id, entryFor, tagLinks: edh?.tagLinks || [], themeCards };
   }
 
   // =====================================================================

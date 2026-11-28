@@ -170,6 +170,7 @@ MTG.api = (() => {
     if (result) {
       result.similar = Array.isArray(json.similar) ? json.similar.filter((x) => typeof x === 'string') : [];
       result.tags = (json.panels?.taglinks || []).slice(0, 8).map((t) => t.value);
+      result.tagLinks = (json.panels?.taglinks || []).filter((t) => t && t.slug && t.value).slice(0, 10).map((t) => ({ name: t.value, slug: t.slug, count: t.count || 0 }));
       result.numDecks = json.container?.json_dict?.card?.num_decks || 0;
     }
     edhCache.set(path, result);

@@ -1234,13 +1234,46 @@
     wubrg: 'Alle fünf Farben',
   };
   const SB_TARGETS = [['land', 'Länder', 36], ['ramp', 'Rampe', 10], ['draw', 'Kartenvorteil', 10], ['interaction', 'Interaktion', 9], ['wipe', 'Board Wipes', 3]];
-  const SB_ROLES = [['all', 'Alle'], ['ramp', 'Rampe'], ['draw', 'Kartenvorteil'], ['interaction', 'Interaktion'], ['wipe', 'Wipes'], ['theme', 'Synergie'], ['land', 'Länder']];
   const SB_PRICES = [[Infinity, 'Jeder Preis'], [1, '≤ 1 €'], [5, '≤ 5 €'], [20, '≤ 20 €']];
   const sb = {
     colors: new Set(), exact: true, cmdrs: [], cmdrShown: 36,
     commander: null, pool: null, entryFor: null, deck: new Map(), basics: {},
-    role: 'all', cap: Infinity, q: '', shown: 60, loadRun: 0,
+    cap: Infinity, q: '', shown: 60, loadRun: 0,
+    steps: [], step: 0, themeFn: null, themeCards: {},
   };
+  const firstFace = (c) => C.typeLine(c).split(' // ')[0];
+  // Feste Bauschritte; die Themes des Commanders kommen nach den Artefakten dazu
+  const SB_BASE = {
+    land: { id: 'land', name: 'Landbase', icon: '⛰', target: 36, tip: 'Das Fundament: 36–38 Länder. Wähle passende Dual-, Fetch- und Utility-Länder und ergänze unten die Standardländer.', test: (e) => e.role === 'land' },
+    artifacts: { id: 'artifacts', name: 'Artefakte', icon: '⚙', target: 8, tip: 'Manasteine und nützliche Artefakte – sie beschleunigen dein Spiel und halten dich im Rennen.', test: (e) => e.role !== 'land' && /Artifact/.test(firstFace(e.card)) },
+    ramp: { id: 'ramp', name: 'Rampe', icon: '⤴', target: 10, tip: 'Mehr Mana: Land-Suche, Treasure, Mana-Kreaturen. Zusammen mit den Manasteinen etwa 10 Karten.', test: (e) => e.role !== 'land' && e.tags.has('ramp') },
+    draw: { id: 'draw', name: 'Kartenvorteil', icon: '✋', target: 10, tip: 'Damit dir nie die Karten ausgehen – etwa 10 Karten, die ziehen oder Vorteil erzeugen.', test: (e) => e.tags.has('draw') },
+    interaction: { id: 'interaction', name: 'Interaktion', icon: '⚔', target: 9, tip: 'Removal und Counter gegen Bedrohungen der Gegner – etwa 8–10 Karten.', test: (e) => e.tags.has('removal') || e.tags.has('counter') },
+    wipe: { id: 'wipe', name: 'Board Wipes', icon: '💥', target: 3, tip: 'Notbremsen, wenn das Spielfeld kippt – 2–4 Karten.', test: (e) => e.tags.has('wipe') },
+    all: { id: 'all', name: 'Alle Karten', icon: '☰', target: 99, tip: 'Alle Vorschläge auf einen Blick – fülle die letzten Plätze.', test: () => true },
+  };
+  function buildSteps(tagLinks, commander) {
+    let themes = (tagLinks || []).slice(0, 5).map((t) => ({
+      id: 't:' + t.slug, name: t.name, icon: '✦', target: 10, theme: t.slug,
+      tip: `Ein Kernthema von ${commander.name} laut EDHREC${t.count ? ` (${t.count.toLocaleString('de-DE')} Decks)` : ''}. Die Karten stammen aus EDHRECs Themenseite für genau diesen Commander.`,
+    }));
+    if (!themes.length) {
+      // Ohne EDHREC: Themes aus dem Text des Commanders ableiten
+      themes = D.THEMES.filter((t) => t.rx && t.rx.test(C.oracle(commander) + ' ' + C.typeLine(commander))).slice(0, 4).map((t) => ({
+        id: 't:' + t.id, name: t.name, icon: '✦', target: 10, tip: `Passt zum Text von ${commander.name}.`, test: (e) => C.themeMatches(e.card, [t]).length > 0,
+      }));
+    }
+    const B = SB_BASE;
+    return [B.land, B.artifacts, ...themes, B.ramp, B.draw, B.interaction, B.wipe, B.all];
+  }
+  const curStep = () => sb.steps[sb.step] || SB_BASE.all;
+  const inStep = (step, e) => (step.theme ? (sb.themeCards[step.theme] || []).includes(e) : step.test(e));
+  function stepCount(step) {
+    let n = 0;
+    sb.deck.forEach((e) => { if (inStep(step, e)) n++; });
+    if (step.id === 'land' || step.id === 'all') n += Object.values(sb.basics).reduce((x, y) => x + y, 0);
+    return n;
+  }
   const sbKey = () => ['w', 'u', 'b', 'r', 'g'].filter((k) => sb.colors.has(k)).join('');
 
   // Moduswahl
@@ -1265,8 +1298,43 @@
     sb.colors.has(k) ? sb.colors.delete(k) : sb.colors.add(k);
     b.classList.toggle('on', sb.colors.has(k));
     sbCombo();
+
   });
   sbCombo();
+
+  // Commander direkt suchen
+  const sbMsg = document.createElement('p');
+  sbMsg.className = 'status';
+  $('.sb-direct').after(sbMsg);
+  let sbAcT;
+  $('#sb-cmdr-q').addEventListener('input', (ev) => {
+    clearTimeout(sbAcT);
+    const v = ev.target.value.trim();
+    if ([...$('#sb-cmdr-qlist').options].some((o) => o.value === v)) return sbDirect();
+    sbAcT = setTimeout(async () => {
+      try { $('#sb-cmdr-qlist').innerHTML = (await api.autocomplete(v)).map((n) => `<option value="${esc(n)}">`).join(''); } catch { /* offline */ }
+    }, 250);
+  });
+  async function sbDirect() {
+    const name = $('#sb-cmdr-q').value.trim();
+    if (!name) return setStatus(sbMsg, 'Bitte einen Commander eingeben.', 'error');
+    const btn = $('#sb-cmdr-go');
+    btn.disabled = true;
+    setStatus(sbMsg, 'Suche Commander …', 'busy');
+    try {
+      const card = await api.getCard(name);
+      if (!card) throw new Error(`„${name}“ nicht gefunden.`);
+      if (!isCommander(card)) throw new Error(`${card.name} kann kein Commander sein (keine legendäre Kreatur).`);
+      setStatus(sbMsg, '');
+      startWork(card, []);
+    } catch (e) {
+      setStatus(sbMsg, e.message || String(e), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  $('#sb-cmdr-go').addEventListener('click', sbDirect);
+  $('#sb-cmdr-q').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); sbDirect(); } });
 
   // Schritt 2: Commander der Farbkombi
   $('#sb-find').addEventListener('click', async () => {
@@ -1314,7 +1382,8 @@
     sb.commander = card;
     sb.deck = new Map();
     sb.basics = {};
-    sb.role = 'all'; sb.cap = Infinity; sb.q = ''; sb.shown = 60;
+    sb.cap = Infinity; sb.q = ''; sb.shown = 60;
+    sb.steps = buildSteps([], card); sb.step = 0; sb.themeFn = null; sb.themeCards = {};
     $('#sb-q').value = '';
     $('#sb-step-colors').classList.add('hidden');
     $('#sb-step-cmdr').classList.add('hidden');
@@ -1325,6 +1394,8 @@
     const ci = (card.color_identity || []).map((x) => x.toLowerCase());
     $('#sb-cmdr-tags').innerHTML = `${pips(ci)} <span class="tag">${esc(COMBOS[['w', 'u', 'b', 'r', 'g'].filter((k) => ci.includes(k)).join('')] || '')}</span>`;
     renderSbTools();
+    renderSbSteps();
+    renderSbStepHead();
     renderSbDeck();
     $('#sb-work').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const run = ++sb.loadRun;
@@ -1335,6 +1406,8 @@
       if (run !== sb.loadRun) return;
       sb.pool = res.entries;
       sb.entryFor = res.entryFor;
+      sb.themeFn = res.themeCards;
+      sb.steps = buildSteps(res.tagLinks, card);
       setStatus($('#sb-status'), `${res.entries.length} Vorschläge${res.edhrecUsed ? ' · mit EDHREC-Spieldaten' : ''}`);
       // gespeichertes Deck wiederherstellen
       if (restore && restore.length) {
@@ -1346,7 +1419,8 @@
           if (c) sb.deck.set(c.name, sb.pool.find((e) => e.card.name === c.name) || sb.entryFor(c));
         });
       }
-      renderSbGrid();
+      renderSbSteps();
+      goStep(0);
       renderSbDeck();
     } catch (e) {
       setStatus($('#sb-status'), e.message || String(e), 'error');
@@ -1361,10 +1435,79 @@
   });
 
   function renderSbTools() {
-    $('#sb-roles').innerHTML = SB_ROLES.map(([k, n]) => `<button type="button" class="chip${sb.role === k ? ' on' : ''}" data-role="${k}">${n}</button>`).join('');
     $('#sb-prices').innerHTML = SB_PRICES.map(([v, n], i) => `<button type="button" class="chip${sb.cap === v ? ' on' : ''}" data-cap="${i}">${n}</button>`).join('');
   }
-  $('#sb-roles').addEventListener('click', (ev) => { const b = ev.target.closest('[data-role]'); if (!b) return; sb.role = b.dataset.role; sb.shown = 60; renderSbTools(); renderSbGrid(); });
+  // ---------------- Bauschritte ----------------
+  function renderSbSteps() {
+    $('#sb-steps').innerHTML = sb.steps.map((st, i) => {
+      const n = stepCount(st);
+      const done = st.id !== 'all' && n >= st.target;
+      return `<button type="button" class="sb-stepbtn${i === sb.step ? ' on' : ''}${done ? ' done' : ''}${st.theme ? ' theme' : ''}" data-step="${i}" role="tab" aria-selected="${i === sb.step}">
+        <span class="si">${done ? '✓' : st.icon}</span><span class="sn">${esc(st.name)}</span><span class="sc">${n}${st.id === 'all' ? '' : '/' + st.target}</span></button>`;
+    }).join('');
+    const on = $('#sb-steps .sb-stepbtn.on');
+    const bar = $('#sb-steps');
+    if (on) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: motion() ? 'smooth' : 'auto' });
+  }
+  function renderSbStepHead() {
+    const st = curStep();
+    const n = stepCount(st);
+    const ci = sb.commander ? (sb.commander.color_identity || []).map((x) => x.toLowerCase()) : [];
+    const basics = st.id === 'land' ? `<div class="sbd-basics"><span>Standardländer</span>${(ci.length ? ci : ['c']).map((k) => {
+      const name = D.BASICS[k];
+      return `<div class="sbd-basic"><i class="pip ${k}"></i><button type="button" data-basic="${name}" data-d="-1" aria-label="${name} weniger">−</button><b>${sb.basics[name] || 0}</b><button type="button" data-basic="${name}" data-d="1" aria-label="${name} mehr">+</button></div>`;
+    }).join('')}<button type="button" class="btn small" data-sb="landfill">Länder auf 36 auffüllen</button></div>` : '';
+    $('#sb-stephead').innerHTML = `<div class="sh-top"><span class="sh-icon">${st.icon}</span>
+        <div class="sh-text"><div class="kicker">Schritt ${sb.step + 1} von ${sb.steps.length}</div><h3>${esc(st.name)}</h3></div>
+        <div class="sh-count"><b>${n}</b>${st.id === 'all' ? ' / 99' : ` / ${st.target}`}</div></div>
+      <div class="sbd-bar"><span style="width:${Math.min(100, (n / st.target) * 100)}%"></span></div>
+      <p class="sh-tip">${esc(st.tip)}</p>${basics}`;
+    const next = sb.steps[sb.step + 1];
+    $('#sb-next').textContent = next ? `Weiter: ${next.name} →` : 'Fertig – Deck ansehen';
+    $('#sb-prev').disabled = sb.step === 0;
+  }
+  async function goStep(i) {
+    sb.step = Math.max(0, Math.min(sb.steps.length - 1, i));
+    sb.shown = 60;
+    renderSbSteps();
+    renderSbStepHead();
+    const st = curStep();
+    if (st.theme && !sb.themeCards[st.theme] && sb.themeFn) {
+      $('#sb-grid').innerHTML = '';
+      setStatus($('#sb-status'), `Lade „${st.name}“-Karten von EDHREC …`, 'busy');
+      try {
+        sb.themeCards[st.theme] = await sb.themeFn(st.theme);
+        setStatus($('#sb-status'), `${sb.themeCards[st.theme].length} Karten für „${st.name}“`);
+      } catch {
+        sb.themeCards[st.theme] = [];
+        setStatus($('#sb-status'), 'Themenseite nicht erreichbar.', 'error');
+      }
+      if (curStep() !== st) return;
+      renderSbSteps();
+      renderSbStepHead();
+    }
+    renderSbGrid();
+  }
+  $('#sb-steps').addEventListener('click', (ev) => { const b = ev.target.closest('[data-step]'); if (b) goStep(+b.dataset.step); });
+  $('#sb-prev').addEventListener('click', () => { goStep(sb.step - 1); $('#sb-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#sb-next').addEventListener('click', () => {
+    if (sb.step >= sb.steps.length - 1) {
+      $('[data-sbtab="deck"]').click();
+      return $('#sb-deck').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    goStep(sb.step + 1);
+    $('#sb-steps').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#sb-stephead').addEventListener('click', (ev) => {
+    const bb = ev.target.closest('[data-basic]');
+    if (bb) {
+      const n = bb.dataset.basic;
+      sb.basics[n] = Math.max(0, (sb.basics[n] || 0) + +bb.dataset.d);
+      return refreshSb();
+    }
+    if (ev.target.closest('[data-sb="landfill"]')) fillLands(Math.max(0, 36 - stepCount(SB_BASE.land)));
+  });
+  function refreshSb() { renderSbSteps(); renderSbStepHead(); renderSbDeck(); }
   $('#sb-prices').addEventListener('click', (ev) => { const b = ev.target.closest('[data-cap]'); if (!b) return; sb.cap = SB_PRICES[+b.dataset.cap][0]; sb.shown = 60; renderSbTools(); renderSbGrid(); });
   $('#sb-more').addEventListener('click', () => { sb.shown += 60; renderSbGrid(); });
 
@@ -1397,12 +1540,14 @@
     sb.q = '';
     setStatus($('#sb-status'), `${card.name} hinzugefügt ✓`);
     renderSbGrid();
-    renderSbDeck();
+    refreshSb();
   });
 
   function sbFiltered() {
     if (!sb.pool) return [];
-    return sb.pool.filter((e) => (sb.role === 'all' || e.role === sb.role)
+    const st = curStep();
+    const base = st.theme ? (sb.themeCards[st.theme] || []) : sb.pool.filter((e) => st.test(e));
+    return base.filter((e) => true
       && (!isFinite(sb.cap) || (e.price != null && e.price <= sb.cap))
       && (!sb.q || e.card.name.toLowerCase().includes(sb.q) || C.typeLine(e.card).toLowerCase().includes(sb.q)));
   }
@@ -1435,7 +1580,7 @@
       $('.pc-check', tile).textContent = on ? '✓' : '+';
       if (motion()) tile.animate([{ transform: 'scale(.94)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(.2,.9,.3,1.4)' });
     }
-    renderSbDeck();
+    refreshSb();
   }
   const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#sb-grid').addEventListener('click', (ev) => { const b = ev.target.closest('[data-toggle]'); if (b) toggleSb(b.dataset.toggle); });
@@ -1492,7 +1637,7 @@
     if (bb) {
       const n = bb.dataset.basic;
       sb.basics[n] = Math.max(0, (sb.basics[n] || 0) + +bb.dataset.d);
-      return renderSbDeck();
+      return refreshSb();
     }
     const a = ev.target.closest('[data-sb]');
     if (!a) return;
@@ -1501,19 +1646,7 @@
       const free = 99 - sbTotal().cards;
       if (free <= 0) return setStatus($('#sb-msg'), 'Das Deck ist schon voll.');
       if (free > 45 && !confirm(`Es fehlen noch ${free} Karten. Wirklich alles mit Standardländern auffüllen?`)) return;
-      const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
-      const keys = ci.length ? ci : ['c'];
-      const pipsSum = Object.fromEntries(keys.map((k) => [k, 1]));
-      sb.deck.forEach((e) => { const p = C.pips(e.card); keys.forEach((k) => (pipsSum[k] += p[k] || 0)); });
-      const totalPips = Object.values(pipsSum).reduce((s, n) => s + n, 0);
-      let left = free;
-      keys.forEach((k, i) => {
-        const n = i === keys.length - 1 ? left : Math.round((free * pipsSum[k]) / totalPips);
-        sb.basics[D.BASICS[k]] = (sb.basics[D.BASICS[k]] || 0) + n;
-        left -= n;
-      });
-      renderSbDeck();
-      return setStatus($('#sb-msg'), `${free} Standardländer ergänzt ✓`);
+      return fillLands(free);
     }
     if (act === 'copy') return copyText(sbText(), $('#sb-msg'));
     if (act === 'analyze') {
@@ -1528,9 +1661,27 @@
       sb.deck.clear();
       sb.basics = {};
       renderSbGrid();
-      renderSbDeck();
+      refreshSb();
     }
   });
+
+  function fillLands(free) {
+    if (free <= 0) return setStatus($('#sb-status'), 'Die Landbase ist schon vollständig.');
+    const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
+    const keys = ci.length ? ci : ['c'];
+    const pipsSum = Object.fromEntries(keys.map((k) => [k, 1]));
+    sb.deck.forEach((e) => { const pp = C.pips(e.card); keys.forEach((k) => (pipsSum[k] += pp[k] || 0)); });
+    const totalPips = Object.values(pipsSum).reduce((x, y) => x + y, 0);
+    let left = free;
+    keys.forEach((k, i) => {
+      const n = i === keys.length - 1 ? left : Math.round((free * pipsSum[k]) / totalPips);
+      sb.basics[D.BASICS[k]] = (sb.basics[D.BASICS[k]] || 0) + n;
+      left -= n;
+    });
+    refreshSb();
+    setStatus($('#sb-msg'), `${free} Standardländer ergänzt ✓`);
+    setStatus($('#sb-status'), `${free} Standardländer ergänzt ✓`);
+  }
 
   const sbText = () => listText([sb.commander], [...[...sb.deck.values()].map((e) => [e.card.name, 1]), ...Object.entries(sb.basics).filter(([, n]) => n > 0)]);
 
