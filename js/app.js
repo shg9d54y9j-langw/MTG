@@ -849,14 +849,24 @@
   qbLabel();
 
   let qbCard = null;
+  let qbPartner = null;
   const isCommander = (c) => /Legendary/.test(C.typeLine(c).split(' // ')[0]) && (C.isCreature(c) || /can be your commander/i.test(C.oracle(c)));
+  const isBackground = (c) => /\bBackground\b/.test(C.typeLine(c));
+  function renderQbPreview() {
+    const cards = [qbCard, qbPartner].filter(Boolean);
+    const box = $('#qb-preview');
+    if (!cards.length) { box.classList.remove('has-card', 'duo'); box.innerHTML = '<div class="qb-ph"><span>?</span>Commander wählen</div>'; return; }
+    const ci = [...new Set(cards.flatMap((c) => (c.color_identity || []).map((x) => x.toLowerCase())))].sort((a, b) => 'wubrg'.indexOf(a) - 'wubrg'.indexOf(b));
+    const price = cards.reduce((sum, c) => sum + (C.price(c, state.cur) || 0), 0);
+    box.innerHTML = `<div class="qb-imgs">${cards.map((c) => `<img src="${esc(C.image(c))}" alt="${esc(c.name)}" data-img="${esc(C.image(c, 'large'))}">`).join('')}</div>
+      <div class="qb-meta"><b>${cards.map((c) => esc(c.name)).join(' &amp; ')}</b><span>${pips(ci)} <span class="tag">${fmt(price)}</span></span></div>`;
+    box.classList.add('has-card');
+    box.classList.toggle('duo', cards.length > 1);
+  }
   function showQbCard(card) {
     qbCard = card;
-    const ci = (card.color_identity || []).map((x) => x.toLowerCase());
-    const p = C.price(card, state.cur);
-    $('#qb-preview').innerHTML = `<img src="${esc(C.image(card))}" alt="${esc(card.name)}" data-img="${esc(C.image(card, 'large'))}">
-      <div class="qb-meta"><b>${esc(card.name)}</b><span>${pips(ci)}${p != null ? ` <span class="tag">${fmt(p)}</span>` : ''}</span></div>`;
-    $('#qb-preview').classList.add('has-card');
+    renderQbPreview();
+    updatePartnerUi();
   }
   async function qbLoad(name) {
     if (!name || name.length < 3) return null;
@@ -882,6 +892,71 @@
     } catch { setStatus($('#qb-status'), 'Keine Verbindung zu Scryfall.', 'error'); }
     b.disabled = false;
   });
+  // ---------------- Partner / Background ----------------
+  const PARTNER_QUERY = {
+    partner: 'is:commander f:commander keyword:partner -o:"partner with" -o:"partner—"',
+    background: 't:background f:commander',
+    companion: 't:"time lord" t:doctor f:commander',
+    doctor: 'o:"doctor\'s companion" f:commander',
+    isBackground: 'is:commander f:commander o:"choose a background"',
+  };
+  const PARTNER_HINT = {
+    partner: 'Kann mit jedem anderen Commander mit „Partner“ gespielt werden.',
+    background: 'Wähle eine Background-Karte als zweiten Commander.',
+    companion: 'Kann mit einem „Doctor“ gespielt werden.',
+    doctor: 'Kann mit einem „Doctor\'s companion“ gespielt werden.',
+    isBackground: 'Braucht einen Commander mit „Choose a Background“.',
+    with: 'Hat einen festen Partner – wurde automatisch eingetragen.',
+  };
+  let partnerFor = null;
+  async function updatePartnerUi() {
+    const ab = qbCard ? E.partnerAbility(qbCard) : null;
+    const btn = $('#qb-add-partner');
+    btn.classList.toggle('can', !!ab);
+    btn.querySelector('span').textContent = ab ? '✓' : '+';
+    const variant = ab && ab.startsWith('variant:') ? ab.slice(8) : null;
+    $('#qb-partner-hint').textContent = variant ? `Kann mit Commandern mit „Partner—${variant}“ gespielt werden.` : ab ? PARTNER_HINT[ab] : '';
+    if (!qbCard || partnerFor === qbCard.name) return;
+    partnerFor = qbCard.name;
+    $('#qb-psuggest').innerHTML = '';
+    if (ab === 'with') {
+      const name = (C.oracle(qbCard).match(/Partner with ([^\n(]+)/i) || [])[1]?.trim().replace(/[.,]$/, '');
+      if (name) {
+        showPartnerRow(true);
+        $('#qb-partner').value = name;
+        loadPartner(name);
+      }
+      return;
+    }
+    const query = variant ? `is:commander f:commander o:"partner—${variant.replace(/"/g, '')}"` : PARTNER_QUERY[ab];
+    if (ab && query) {
+      try {
+        const list = (await api.search(query, { order: 'edhrec' })).filter((c) => c.name !== qbCard.name).slice(0, 60);
+        $('#qb-psuggest').innerHTML = list.map((c) => `<option value="${esc(c.name)}">`).join('');
+      } catch { /* offline */ }
+    }
+  }
+  function showPartnerRow(on) {
+    $('#qb-partner-row').classList.toggle('hidden', !on);
+    $('#qb-add-partner').classList.toggle('hidden', on);
+    if (!on) { $('#qb-partner').value = ''; qbPartner = null; renderQbPreview(); }
+  }
+  async function loadPartner(name) {
+    if (!name || name.length < 3) return null;
+    try {
+      const card = await api.getCard(name);
+      if (card && $('#qb-partner').value.trim().toLowerCase() === name.toLowerCase()) { qbPartner = card; renderQbPreview(); }
+      return card;
+    } catch { return null; }
+  }
+  $('#qb-add-partner').addEventListener('click', () => { showPartnerRow(true); $('#qb-partner').focus(); });
+  $('#qb-partner-x').addEventListener('click', () => showPartnerRow(false));
+  $('#qb-partner').addEventListener('change', (ev) => loadPartner(ev.target.value.trim()));
+  $('#qb-partner').addEventListener('input', (ev) => {
+    const v = ev.target.value.trim();
+    if ([...$('#qb-psuggest').options].some((o) => o.value === v)) loadPartner(v);
+  });
+
   $('#qb-go').addEventListener('click', async () => {
     const st = $('#qb-status');
     const name = $('#qb-cmdr').value.trim();
@@ -893,7 +968,17 @@
       const card = qbCard && qbCard.name.toLowerCase() === name.toLowerCase() ? qbCard : await qbLoad(name);
       if (!card) throw new Error(`„${name}“ nicht gefunden.`);
       if (!isCommander(card)) throw new Error(`${card.name} kann kein Commander sein (keine legendäre Kreatur).`);
-      await build(card, qbOpts(), st, $('#qb-results'));
+      const opts = qbOpts();
+      const pName = $('#qb-partner-row').classList.contains('hidden') ? '' : $('#qb-partner').value.trim();
+      if (pName) {
+        const partner = qbPartner && qbPartner.name.toLowerCase() === pName.toLowerCase() ? qbPartner : await loadPartner(pName);
+        if (!partner) throw new Error(`Partner „${pName}“ nicht gefunden.`);
+        if (!isCommander(partner) && !isBackground(partner)) throw new Error(`${partner.name} kann kein Commander sein.`);
+        const err = E.partnerError(card, partner);
+        if (err) throw new Error(err);
+        opts.partner = partner;
+      }
+      await build(card, opts, st, $('#qb-results'));
     } catch (e) {
       setStatus(st, e.message || String(e), 'error');
     } finally {
@@ -925,7 +1010,7 @@
   ];
   const ROLE_NAMES = Object.fromEntries(GROUPS);
 
-  const deckText = (d) => listText([d.commander], [...d.cards.map((c) => [c.card.name, 1]), ...d.basics.map((b) => [b.name, b.qty])]);
+  const deckText = (d) => listText(d.commanders || [d.commander], [...d.cards.map((c) => [c.card.name, 1]), ...d.basics.map((b) => [b.name, b.qty])]);
   let deckView = store.get('deckView', 'visual');
   let curDeck = null;
 
@@ -933,20 +1018,20 @@
     curDeck = d;
     const out = d.out || $('#wz-results');
     const old = $('#deck-result');
-    const id = (d.commander.color_identity || []).map((x) => x.toLowerCase());
+    const id = d.identity || (d.commander.color_identity || []).map((x) => x.toLowerCase());
     const counts = {};
     d.cards.forEach((c) => (counts[c.role] = (counts[c.role] || 0) + 1));
-    const total = d.cards.reduce((s, c) => s + (c.price || 0), 0); // 99 Karten, Commander separat
+    const total = d.cards.reduce((s, c) => s + (c.price || 0), 0); // ohne Commander
     d.totalPrice = total;
     const check = E.bracketCheck(d.cards, d.rules);
     const forcedN = d.cards.filter((c) => c.forced).length;
 
     const html = `<section class="panel card-section" id="deck-result">
       <div class="cmdr-head">
-        <img src="${esc(C.image(d.commander))}" alt="${esc(d.commander.name)}" data-img="${esc(C.image(d.commander, 'large'))}">
+        ${(d.commanders || [d.commander]).map((c) => `<img src="${esc(C.image(c))}" alt="${esc(c.name)}" data-img="${esc(C.image(c, 'large'))}">`).join('')}
         <div class="info">
           <div class="kicker">Dein neues Deck</div>
-          <h2>${esc(d.commander.name)}</h2>
+          <h2>${(d.commanders || [d.commander]).map((c) => esc(c.name)).join(' &amp; ')}</h2>
           <div class="tags">${pips(id)} <span class="tag">${d.size} Karten</span> <span class="tag">Bracket ${d.rules.n} · ${esc(d.rules.name)}</span>
             ${forcedN ? `<span class="tag accent">📌 ${forcedN} Pflichtkarten</span>` : ''}
             ${d.themes.map((t) => `<span class="tag accent">${esc(t.name)}</span>`).join(' ')}
@@ -957,7 +1042,7 @@
             ${statBox('Kartenvorteil', counts.draw || 0, null)}
             ${statBox('Interaktion', counts.interaction || 0, null)}
             ${statBox('Board Wipes', counts.wipe || 0, null)}
-            <div class="stat ${isFinite(d.budget.total) ? (total <= d.budget.total * 1.05 ? 'good' : 'warn') : ''}"><div class="v">${fmt(total, d.cur)}</div><div class="k">Deckpreis (99 Karten)</div><div class="t">${esc(d.budget.name)}${d.commanderPrice != null ? ` · Commander +${fmt(d.commanderPrice, d.cur)}` : ''}</div></div>
+            <div class="stat ${isFinite(d.budget.total) ? (total <= d.budget.total * 1.05 ? 'good' : 'warn') : ''}"><div class="v">${fmt(total, d.cur)}</div><div class="k">Deckpreis (${d.cards.length + d.basics.reduce((s, b) => s + b.qty, 0)} Karten)</div><div class="t">${esc(d.budget.name)}${d.commanderPrice ? ` · ${(d.commanders || []).length > 1 ? 'Commander-Paar' : 'Commander'} +${fmt(d.commanderPrice, d.cur)}` : ''}</div></div>
           </div>
           <div class="bcheck" aria-label="Bracket-Check">
             ${check.map((x) => `<span class="bc ${x.ok ? 'ok' : 'bad'}"><i>${x.ok ? '✓' : '!'}</i>${esc(x.label)}<b>${esc(x.value)}</b></span>`).join('')}

@@ -777,3 +777,31 @@ html.sheet-open { overflow: hidden; }
   .tab-btn { font-size: .56rem; }
   .tab-btn .ti { width: 20px; height: 20px; }
 }
+
+/* ============ Partner / Background ============ */
+.qb-imgs { position: absolute; inset: 0; }
+.qb-preview .qb-imgs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.qb-preview.duo { overflow: visible; background: transparent; box-shadow: none; }
+.qb-preview.duo .qb-imgs img { width: 78%; height: auto; aspect-ratio: 488 / 680; inset: auto; border-radius: 4.75% / 3.5%; box-shadow: 0 14px 30px -12px rgba(0,0,0,.9); }
+.qb-preview.duo .qb-imgs img:first-child { top: 0; left: 0; transform: rotate(-5deg); }
+.qb-preview.duo .qb-imgs img:last-child { bottom: 0; right: 0; transform: rotate(5deg); box-shadow: 0 14px 30px -12px rgba(0,0,0,.9), 0 0 0 1px rgba(var(--glow), .4); }
+.qb-add-partner {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--line-strong); background: transparent; color: var(--text-2); font: inherit; font-size: .85rem; font-weight: 650; transition: all .2s var(--ease);
+}
+.qb-add-partner span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--accent); font-weight: 800; }
+.qb-add-partner:hover { border-color: rgba(var(--glow), .6); color: var(--accent-text); }
+.qb-add-partner.can { border-style: solid; border-color: rgba(var(--glow), .5); color: var(--accent-text); background: var(--accent-soft); }
+.qb-add-partner.can span { background: var(--accent-grad); color: var(--on-accent); }
+.qb-partner { animation: fadeUp .35s var(--ease) both; }
+.qb-phint { color: var(--muted); font-size: .78rem; font-weight: 500; }
+.cmdr-head img + img { margin-left: -60px; transform: rotate(4deg); }
+
+@media (max-width: 760px) {
+  .qb-imgs { position: static; display: flex; gap: 0; flex: none; }
+  .qb-preview .qb-imgs img { position: static; width: 76px; height: 106px; border-radius: 8px; }
+  .qb-preview.duo { background: linear-gradient(145deg, #1d1930, #10111a); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.08); overflow: hidden; }
+  .qb-preview.duo .qb-imgs img { width: 70px; height: 98px; transform: none !important; }
+  .qb-preview.duo .qb-imgs img + img { margin-left: -24px; transform: rotate(6deg) !important; }
+  .cmdr-head img + img { margin-left: -90px; }
+}
