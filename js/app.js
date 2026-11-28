@@ -1246,6 +1246,8 @@
   const SB_BASE = {
     land: { id: 'land', name: 'Landbase', icon: '⛰', target: 36, tip: 'Das Fundament: 36–38 Länder. Wähle passende Dual-, Fetch- und Utility-Länder und ergänze unten die Standardländer.', test: (e) => e.role === 'land' },
     artifacts: { id: 'artifacts', name: 'Artefakte', icon: '⚙', target: 8, tip: 'Manasteine und nützliche Artefakte – sie beschleunigen dein Spiel und halten dich im Rennen.', test: (e) => e.role !== 'land' && /Artifact/.test(firstFace(e.card)) },
+    top: { id: 'top', name: 'Top Cards', icon: '★', target: 10, tip: 'Die meistgespielten Karten mit diesem Commander laut EDHREC – sortiert nach Spielquote.', test: (e) => e.role !== 'land' && (e.inclusion || 0) >= 0.2, sort: (a, b) => (b.inclusion || 0) - (a.inclusion || 0) },
+    synergy: { id: 'synergy', name: 'High Synergy', icon: '⚡', target: 10, tip: 'Karten, die mit diesem Commander deutlich häufiger gespielt werden als sonst – sortiert nach Synergie (EDHREC).', test: (e) => e.role !== 'land' && ((e.synergy || 0) >= 0.15 || e.lists.some((l) => /synergy|lift/i.test(l))), sort: (a, b) => (b.synergy || 0) - (a.synergy || 0) },
     ramp: { id: 'ramp', name: 'Rampe', icon: '⤴', target: 10, tip: 'Mehr Mana: Land-Suche, Treasure, Mana-Kreaturen. Zusammen mit den Manasteinen etwa 10 Karten.', test: (e) => e.role !== 'land' && e.tags.has('ramp') },
     draw: { id: 'draw', name: 'Kartenvorteil', icon: '✋', target: 10, tip: 'Damit dir nie die Karten ausgehen – etwa 10 Karten, die ziehen oder Vorteil erzeugen.', test: (e) => e.tags.has('draw') },
     interaction: { id: 'interaction', name: 'Interaktion', icon: '⚔', target: 9, tip: 'Removal und Counter gegen Bedrohungen der Gegner – etwa 8–10 Karten.', test: (e) => e.tags.has('removal') || e.tags.has('counter') },
@@ -1264,7 +1266,8 @@
       }));
     }
     const B = SB_BASE;
-    return [B.land, B.artifacts, ...themes, B.ramp, B.draw, B.interaction, B.wipe, B.all];
+    const edhLists = sb.pool && sb.pool.some((e) => e.inclusion != null) ? [B.top, B.synergy] : [];
+    return [B.land, B.artifacts, ...themes, ...edhLists, B.ramp, B.draw, B.interaction, B.wipe, B.all];
   }
   const curStep = () => sb.steps[sb.step] || SB_BASE.all;
   const inStep = (step, e) => (step.theme ? (sb.themeCards[step.theme] || []).includes(e) : step.test(e));
@@ -1487,6 +1490,7 @@
       renderSbStepHead();
     }
     renderSbGrid();
+    if (!st.theme || sb.themeCards[st.theme].length) setStatus($('#sb-status'), `${sbFiltered().length} Karten für „${st.name}“`);
   }
   $('#sb-steps').addEventListener('click', (ev) => { const b = ev.target.closest('[data-step]'); if (b) goStep(+b.dataset.step); });
   $('#sb-prev').addEventListener('click', () => { goStep(sb.step - 1); $('#sb-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -1546,7 +1550,8 @@
   function sbFiltered() {
     if (!sb.pool) return [];
     const st = curStep();
-    const base = st.theme ? (sb.themeCards[st.theme] || []) : sb.pool.filter((e) => st.test(e));
+    let base = st.theme ? (sb.themeCards[st.theme] || []) : sb.pool.filter((e) => st.test(e));
+    if (st.sort) base = base.slice().sort(st.sort);
     return base.filter((e) => true
       && (!isFinite(sb.cap) || (e.price != null && e.price <= sb.cap))
       && (!sb.q || e.card.name.toLowerCase().includes(sb.q) || C.typeLine(e.card).toLowerCase().includes(sb.q)));
@@ -1554,11 +1559,12 @@
 
   function renderSbGrid() {
     const list = sbFiltered();
+    const synStep = curStep().id === 'synergy';
     $('#sb-grid').innerHTML = list.slice(0, sb.shown).map((e) => {
       const on = sb.deck.has(e.card.name);
       return `<button type="button" class="pcard${on ? ' on' : ''}" data-toggle="${esc(e.card.name)}" aria-pressed="${on}" title="${on ? 'Aus dem Deck entfernen' : 'Ins Deck nehmen'}">
         <img loading="lazy" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}" data-img="${esc(C.image(e.card, 'large'))}">
-        ${e.inclusion != null ? `<span class="pc-incl" title="Spielquote laut EDHREC">${Math.round(e.inclusion * 100)} %</span>` : ''}
+        ${synStep && e.synergy != null ? `<span class="pc-incl" title="Synergie laut EDHREC">+${Math.round(e.synergy * 100)} % Syn.</span>` : e.inclusion != null ? `<span class="pc-incl" title="Spielquote laut EDHREC">${Math.round(e.inclusion * 100)} %</span>` : ''}
         ${(e.trend || 0) > 1 ? '<span class="pc-trend" title="Im Trend">🔥</span>' : ''}
         <span class="pc-price">${e.price != null ? fmt(e.price) : '–'}</span>
         <span class="pc-check" aria-hidden="true">${on ? '✓' : '+'}</span>

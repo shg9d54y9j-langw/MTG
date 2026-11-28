@@ -617,7 +617,7 @@ MTG.engine = (() => {
     const entryFor = (c) => {
       const tags = C.classify(c, themes);
       const e = edh?.get(c.name.toLowerCase());
-      return { card: c, tags, role: roleOf(tags), score: score(c, ctx), price: C.price(c, cur), inclusion: e ? e.inclusion : null, synergy: e ? e.synergy : null, trend: e?.trend || 0 };
+      return { card: c, tags, role: roleOf(tags), score: score(c, ctx), price: C.price(c, cur), inclusion: e ? e.inclusion : null, synergy: e ? e.synergy : null, trend: e?.trend || 0, lists: e?.lists || [] };
     };
     const entries = [...pool.values()].filter((c) => !C.isBasic(c)).map(entryFor).sort((a, b) => b.score - a.score);
     const byName = new Map(entries.map((e) => [e.card.name.toLowerCase(), e]));
