@@ -757,3 +757,23 @@ html.sheet-open { overflow: hidden; }
   .alt { gap: 10px; }
   .alt .btn.small { padding: 7px 10px; }
 }
+
+/* „Deck bauen“ als eigener Bereich: Startseite & Navigation */
+.home-grid { grid-template-rows: 210px 210px; grid-auto-rows: 150px; }
+.home-tile.wide { grid-column: 1 / -1; }
+.home-tile.wide .ht-text b { font-size: 1.35rem; }
+#tab-build .qb { margin-bottom: 26px; }
+@media (max-width: 1180px) {
+  .home-grid { grid-template-rows: 210px; grid-auto-rows: 170px; }
+}
+@media (max-width: 760px) {
+  .tabs { grid-template-columns: repeat(6, 1fr); padding: 5px; gap: 0; }
+  .tab-btn { font-size: .62rem; padding: 8px 0 7px; gap: 2px; letter-spacing: -.01em; }
+  .tab-btn .ti { width: 22px; height: 22px; }
+  .home-grid { grid-template-rows: 210px; grid-auto-rows: 158px; }
+  .home-tile.wide { grid-column: span 2; }
+}
+@media (max-width: 380px) {
+  .tab-btn { font-size: .56rem; }
+  .tab-btn .ti { width: 20px; height: 20px; }
+}

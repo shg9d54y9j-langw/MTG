@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28b">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28b">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28b">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28c">
+  <link rel="stylesheet" href="css/style.css?v=2026-11-28c">
+  <link rel="stylesheet" href="css/life.css?v=2026-11-28c">
 </head>
 <body>
   <header class="topbar">
@@ -25,6 +25,7 @@
       <nav class="tabs" role="tablist">
         <span class="tab-indicator" aria-hidden="true"></span>
         <button class="tab-btn active" data-tab="home" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span class="long">Start</span><span class="short">Start</span></button>
+        <button class="tab-btn" data-tab="build" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/><path d="M8.5 10.5v6M5.5 13.5h6"/></svg><span class="long">Deck bauen</span><span class="short">Bauen</span></button>
         <button class="tab-btn" data-tab="analyze" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="long">Deck analysieren</span><span class="short">Analyse</span></button>
         <button class="tab-btn" data-tab="precon" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span class="long">Precons</span><span class="short">Precons</span></button>
         <button class="tab-btn" data-tab="new" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6.3 6.3 2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1"/></svg><span class="long">Neue Commander</span><span class="short">Neu</span></button>
@@ -49,11 +50,12 @@
         <h1>Was spielen wir heute?</h1>
       </div>
       <div class="home-grid">
-        <button type="button" class="home-tile big" data-go="analyze"><span class="ht-art" data-art-for="analyze"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="ht-text"><b>Deck analysieren</b><small>Cuts, Adds &amp; Budget</small></span><span class="ht-go" aria-hidden="true">›</span></button>
+        <button type="button" class="home-tile big" data-go="build"><span class="ht-art" data-art-for="build"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/><path d="M8.5 10.5v6M5.5 13.5h6"/></svg></span><span class="ht-text"><b>Deck bauen</b><small>Commander + Budget → fertiges Deck</small></span><span class="ht-go" aria-hidden="true">›</span></button>
+        <button type="button" class="home-tile" data-go="analyze"><span class="ht-art" data-art-for="analyze"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="ht-text"><b>Deck analysieren</b><small>Cuts &amp; Adds</small></span><span class="ht-go" aria-hidden="true">›</span></button>
         <button type="button" class="home-tile " data-go="precon"><span class="ht-art" data-art-for="precon"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><span class="ht-text"><b>Precons</b><small>200 Decks upgraden</small></span><span class="ht-go" aria-hidden="true">›</span></button>
         <button type="button" class="home-tile " data-go="new"><span class="ht-art" data-art-for="new"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6.3 6.3 2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1"/></svg></span><span class="ht-text"><b>Neue Commander</b><small>inkl. Secret Lair</small></span><span class="ht-go" aria-hidden="true">›</span></button>
-        <button type="button" class="home-tile " data-go="wizard"><span class="ht-art" data-art-for="wizard"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5L9 20H4v-5L15 4Z"/><path d="m12.5 6.5 5 5"/></svg></span><span class="ht-text"><b>Deck-Assistent</b><small>Commander + Budget → Deck</small></span><span class="ht-go" aria-hidden="true">›</span></button>
-        <button type="button" class="home-tile " data-go="life"><span class="ht-art" data-art-for="life"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></span><span class="ht-text"><b>Life Counter</b><small>Leben &amp; Cmdr-Schaden</small></span><span class="ht-go" aria-hidden="true">›</span></button>
+        <button type="button" class="home-tile " data-go="wizard"><span class="ht-art" data-art-for="wizard"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5L9 20H4v-5L15 4Z"/><path d="m12.5 6.5 5 5"/></svg></span><span class="ht-text"><b>Assistent</b><small>Commander finden</small></span><span class="ht-go" aria-hidden="true">›</span></button>
+        <button type="button" class="home-tile wide" data-go="life"><span class="ht-art" data-art-for="life"></span><span class="ht-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></span><span class="ht-text"><b>Life Counter</b><small>Leben &amp; Cmdr-Schaden</small></span><span class="ht-go" aria-hidden="true">›</span></button>
       </div>
     </section>
 
@@ -233,19 +235,17 @@
       </div>
     </section>
 
-    <!-- ================= ASSISTENT ================= -->
-    <section id="tab-wizard" class="tab">
-      <div class="hero" data-art-for="wizard">
-        <span class="eyebrow">Deck-Assistent</span>
-        <h1>Dein Deck in Sekunden.</h1>
-        <p>Fünf Fragen – dann bekommst du passende Commander und eine komplette 100-Karten-Liste.</p>
+    <!-- ================= DECK BAUEN ================= -->
+    <section id="tab-build" class="tab">
+      <div class="hero" data-art-for="build">
+        <span class="eyebrow">Deck bauen</span>
+        <h1>Commander + Budget → Deck.</h1>
       </div>
       <section class="panel qb" id="qb">
         <div class="qb-preview" id="qb-preview">
           <div class="qb-ph"><span>?</span>Commander wählen</div>
         </div>
         <div class="qb-form">
-          <h2>Commander + Budget <span class="qb-arrow">→</span> Deck</h2>
           <label class="field">Commander
             <span class="qb-search">
               <input id="qb-cmdr" list="qb-suggest" autocomplete="off" placeholder="z. B. Atraxa, Edgar Markov …" enterkeyhint="go">
@@ -268,8 +268,16 @@
           <div id="qb-status" class="status" aria-live="polite"></div>
         </div>
       </section>
+      <div id="qb-results" class="results"></div>
+    </section>
 
-      <h2 class="section-title">Noch keinen Commander? <small>4 Fragen – wir schlagen passende vor</small></h2>
+    <!-- ================= ASSISTENT ================= -->
+    <section id="tab-wizard" class="tab">
+      <div class="hero" data-art-for="wizard">
+        <span class="eyebrow">Deck-Assistent</span>
+        <h1>Finde deinen Commander.</h1>
+        <p>Fünf Fragen – dann bekommst du passende Commander und eine komplette 100-Karten-Liste.</p>
+      </div>
       <form id="wizard-form" class="panel wizard">
         <fieldset>
           <legend><span class="step">1</span> Lieblingsfarben</legend>
@@ -315,12 +323,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28b"></script>
-  <script src="js/data.js?v=2026-11-28b"></script>
-  <script src="js/api.js?v=2026-11-28b"></script>
-  <script src="js/cards.js?v=2026-11-28b"></script>
-  <script src="js/engine.js?v=2026-11-28b"></script>
-  <script src="js/life.js?v=2026-11-28b"></script>
-  <script src="js/app.js?v=2026-11-28b"></script>
+  <script src="data/precons.js?v=2026-11-28c"></script>
+  <script src="js/data.js?v=2026-11-28c"></script>
+  <script src="js/api.js?v=2026-11-28c"></script>
+  <script src="js/cards.js?v=2026-11-28c"></script>
+  <script src="js/engine.js?v=2026-11-28c"></script>
+  <script src="js/life.js?v=2026-11-28c"></script>
+  <script src="js/app.js?v=2026-11-28c"></script>
 </body>
 </html>

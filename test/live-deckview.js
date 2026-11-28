@@ -31,7 +31,7 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + '#wizard');
+  await page.goto(base + '#build');
 
   await page.fill('#qb-cmdr', 'Edgar Markov');
   await page.dispatchEvent('#qb-cmdr', 'change');

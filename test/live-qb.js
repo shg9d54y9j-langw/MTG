@@ -32,7 +32,7 @@ const STEPS = [50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, Infinity];
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + '#wizard');
+  await page.goto(base + '#build');
 
   // Commander eingeben → Vorschau
   await page.fill('#qb-cmdr', 'Edgar Markov');
