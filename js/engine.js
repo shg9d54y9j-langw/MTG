@@ -608,6 +608,22 @@ MTG.engine = (() => {
   }
 
   // =====================================================================
+  //  VORSCHLÄGE ZUM SELBST BAUEN (kompletter Kartenpool eines Commanders)
+  // =====================================================================
+  async function suggestions({ commanders, cur, status }) {
+    const themes = [];
+    const { pool, edh, id } = await candidatePool({ commanders, themes, cap: Infinity, cur, status, edhSub: null, includeLands: true });
+    const ctx = { edh, themes, cmdrKeywords: commanderKeywords(commanders) };
+    const entryFor = (c) => {
+      const tags = C.classify(c, themes);
+      const e = edh?.get(c.name.toLowerCase());
+      return { card: c, tags, role: roleOf(tags), score: score(c, ctx), price: C.price(c, cur), inclusion: e ? e.inclusion : null, synergy: e ? e.synergy : null, trend: e?.trend || 0 };
+    };
+    const entries = [...pool.values()].filter((c) => !C.isBasic(c)).map(entryFor).sort((a, b) => b.score - a.score);
+    return { entries, edhrecUsed: !!edh, identity: id, entryFor };
+  }
+
+  // =====================================================================
   //  ALTERNATIVEN FÜR EINE KARTE (günstiger / Upgrade)
   // =====================================================================
   const ROLE_QUERY = {
@@ -710,5 +726,5 @@ MTG.engine = (() => {
     return (cur === 'eur' ? '' : '$') + v.toFixed(2).replace('.', cur === 'eur' ? ',' : '.') + (cur === 'eur' ? ' €' : '');
   }
 
-  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, alternatives, bracketCheck, roleOf, partnerAbility, partnerError, resolveThemes, identityOf, fmt };
+  return { analyze, rebuildIdeas, detectThemes, suggestCommanders, buildDeck, suggestions, alternatives, bracketCheck, roleOf, partnerAbility, partnerError, resolveThemes, identityOf, fmt };
 })();

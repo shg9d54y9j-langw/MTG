@@ -92,8 +92,8 @@ function mkCard(name, i = hash(name)) {
 
   // ---- Assistent ----
   await page.click('.tab-btn[data-tab="wizard"]');
-  await page.click('.mana-btn.b');
-  await page.click('.mana-btn.g');
+  await page.click('#wz-colors .mana-btn.b');
+  await page.click('#wz-colors .mana-btn.g');
   await page.click('#wz-themes .chip[data-id="aristocrats"]');
   await page.click('#wz-themes .chip[data-id="typal"]');
   await page.fill('#wz-typal', 'Elf');
