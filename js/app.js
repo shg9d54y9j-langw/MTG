@@ -760,9 +760,9 @@
     if (!card) return;
     $('#qb-cmdr').value = card.name;
     showQbCard(card);
-    $('#wz-results').innerHTML = '';
-    showTab('wizard');
-    await build(card, qbOpts(), $('#qb-status'));
+    showTab('build');
+    scrollTo({ top: 0 });
+    await build(card, qbOpts(), $('#qb-status'), $('#qb-results'));
   });
 
   state.nc.ready = true;
@@ -893,8 +893,7 @@
       const card = qbCard && qbCard.name.toLowerCase() === name.toLowerCase() ? qbCard : await qbLoad(name);
       if (!card) throw new Error(`„${name}“ nicht gefunden.`);
       if (!isCommander(card)) throw new Error(`${card.name} kann kein Commander sein (keine legendäre Kreatur).`);
-      $('#wz-results').innerHTML = '';
-      await build(card, qbOpts(), st);
+      await build(card, qbOpts(), st, $('#qb-results'));
     } catch (e) {
       setStatus(st, e.message || String(e), 'error');
     } finally {
@@ -902,12 +901,13 @@
     }
   });
 
-  async function build(card, opts, statusEl) {
+  async function build(card, opts, statusEl, outEl) {
     const st = statusEl || $('#wz-status');
-    const out = $('#wz-results');
+    const out = outEl || $('#wz-results');
     out.querySelectorAll('.btn').forEach((b) => (b.disabled = true));
     try {
       const deck = await E.buildDeck({ commander: card, ...opts, status: (m) => setStatus(st, m, 'busy') });
+      deck.out = out;
       renderDeck(deck);
       setStatus(st, deck.edhrecUsed ? 'Deck erstellt – mit EDHREC-Daten.' : 'Deck erstellt – EDHREC nicht erreichbar, Auswahl basiert auf Scryfall-Daten.');
       $('#deck-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -931,7 +931,7 @@
 
   function renderDeck(d) {
     curDeck = d;
-    const out = $('#wz-results');
+    const out = d.out || $('#wz-results');
     const old = $('#deck-result');
     const id = (d.commander.color_identity || []).map((x) => x.toLowerCase());
     const counts = {};
@@ -983,7 +983,8 @@
       </div>
       <div class="deck-body"></div>
     </section>`;
-    if (old) { old.insertAdjacentHTML('afterend', html); old.remove(); } else out.insertAdjacentHTML('beforeend', html);
+    if (old && old.parentElement === out) { old.insertAdjacentHTML('afterend', html); old.remove(); }
+    else { old?.remove(); out.insertAdjacentHTML('beforeend', html); }
     renderDeckBody(d);
 
     $('#deck-copy').addEventListener('click', () => copyText(deckText(d), $('#deck-msg')));
@@ -1029,7 +1030,7 @@
     }
   }
 
-  $('#wz-results').addEventListener('click', (ev) => {
+  const onDeckClick = (ev) => {
     const v = ev.target.closest('[data-view]');
     if (v && curDeck) {
       deckView = v.dataset.view;
@@ -1040,7 +1041,9 @@
     }
     const c = ev.target.closest('[data-card]');
     if (c && curDeck) openSheet(c.dataset.card);
-  });
+  };
+  $('#wz-results').addEventListener('click', onDeckClick);
+  $('#qb-results').addEventListener('click', onDeckClick);
 
   // ---------------- Kartenfenster: günstigere Alternativen & Upgrades ----------------
   const sheet = document.createElement('div');
@@ -1156,7 +1159,7 @@
   // Direktaufruf über Adresse/App-Verknüpfung: #life, #new, #precon …
   const hash = location.hash.slice(1);
   if (hash === 'life') { showTab('life'); MTG.life.open({ resume: true }); }
-  else if (['home', 'analyze', 'precon', 'new', 'wizard'].includes(hash)) showTab(hash);
+  else if (['home', 'build', 'analyze', 'precon', 'new', 'wizard'].includes(hash)) showTab(hash);
 
   // Startseite: Kacheln öffnen die Bereiche
   $('#tab-home').addEventListener('click', (ev) => {
@@ -1168,6 +1171,7 @@
 
   // Kartenkunst für Startkacheln und Seiten-Banner (einmal laden, offline durch den Service Worker)
   const ART = {
+    build: 'Kaalia of the Vast',
     analyze: "Atraxa, Praetors' Voice",
     precon: 'Lathril, Blade of the Elves',
     new: 'Kenrith, the Returned King',
