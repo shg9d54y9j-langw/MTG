@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28e">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28e">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28e">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28f">
+  <link rel="stylesheet" href="css/style.css?v=2026-11-28f">
+  <link rel="stylesheet" href="css/life.css?v=2026-11-28f">
 </head>
 <body>
   <header class="topbar">
@@ -287,7 +287,15 @@
 
       <div id="mode-self" class="hidden">
         <section class="panel sb-step" id="sb-step-colors">
-          <div class="sb-head"><span class="step">1</span><h3>Farben wählen</h3></div>
+          <div class="sb-head"><span class="step">1</span><h3>Commander wählen</h3></div>
+          <label class="field sb-direct">Commander direkt suchen
+            <span class="qb-search">
+              <input id="sb-cmdr-q" list="sb-cmdr-qlist" autocomplete="off" placeholder="z. B. Meren, Atraxa, Edgar Markov …" enterkeyhint="go">
+              <button type="button" class="btn primary" id="sb-cmdr-go">Los</button>
+            </span>
+            <datalist id="sb-cmdr-qlist"></datalist>
+          </label>
+          <div class="sb-or"><span>oder nach Farben stöbern</span></div>
           <div class="mana-picker" id="sb-mana"></div>
           <div class="sb-combo">
             <div><span class="sb-combo-label">Kombi</span><b id="sb-combo-name">Farblos</b></div>
@@ -300,7 +308,7 @@
         </section>
 
         <section class="panel sb-step hidden" id="sb-step-cmdr">
-          <div class="sb-head"><span class="step">2</span><h3>Commander wählen</h3><span class="sb-count" id="sb-cmdr-count"></span></div>
+          <div class="sb-head"><h3>Passende Commander</h3><span class="sb-count" id="sb-cmdr-count"></span></div>
           <div class="search sb-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="sb-cmdr-filter" type="search" placeholder="Commander filtern …" autocomplete="off"></div>
           <div class="cmdr-grid sb-cmdr-grid" id="sb-cmdr-grid"></div>
@@ -311,7 +319,7 @@
           <div class="panel sb-top">
             <img id="sb-cmdr-img" alt="">
             <div class="sb-top-info">
-              <span class="step">3</span>
+
               <div><div class="kicker">Selbst bauen</div><h3 id="sb-cmdr-name"></h3><div class="tags" id="sb-cmdr-tags"></div></div>
             </div>
             <button type="button" class="btn ghost small" id="sb-change" title="Commander wechseln">Wechseln</button>
@@ -322,16 +330,21 @@
           </div>
           <div class="sb-cols">
             <div class="sb-pool" id="sb-pool">
+              <div class="sb-steps" id="sb-steps" role="tablist" aria-label="Bauschritte"></div>
+              <div class="panel sb-stephead" id="sb-stephead"></div>
               <div class="panel sb-tools">
                 <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                   <input id="sb-q" type="search" list="sb-q-list" placeholder="Karte suchen oder hinzufügen …" autocomplete="off" enterkeyhint="search"></div>
                 <datalist id="sb-q-list"></datalist>
-                <div class="chips sb-roles" id="sb-roles"></div>
                 <div class="chips sb-prices" id="sb-prices"></div>
               </div>
               <div class="status" id="sb-status" aria-live="polite"></div>
               <div class="sb-grid" id="sb-grid"></div>
               <div class="center"><button type="button" class="btn ghost hidden" id="sb-more">Mehr anzeigen</button></div>
+              <div class="sb-nav">
+                <button type="button" class="btn" id="sb-prev">← Zurück</button>
+                <button type="button" class="btn primary" id="sb-next">Weiter →</button>
+              </div>
             </div>
             <aside class="panel sb-deck" id="sb-deck"></aside>
           </div>
@@ -391,12 +404,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28e"></script>
-  <script src="js/data.js?v=2026-11-28e"></script>
-  <script src="js/api.js?v=2026-11-28e"></script>
-  <script src="js/cards.js?v=2026-11-28e"></script>
-  <script src="js/engine.js?v=2026-11-28e"></script>
-  <script src="js/life.js?v=2026-11-28e"></script>
-  <script src="js/app.js?v=2026-11-28e"></script>
+  <script src="data/precons.js?v=2026-11-28f"></script>
+  <script src="js/data.js?v=2026-11-28f"></script>
+  <script src="js/api.js?v=2026-11-28f"></script>
+  <script src="js/cards.js?v=2026-11-28f"></script>
+  <script src="js/engine.js?v=2026-11-28f"></script>
+  <script src="js/life.js?v=2026-11-28f"></script>
+  <script src="js/app.js?v=2026-11-28f"></script>
 </body>
 </html>

@@ -36,6 +36,11 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   const count = () => page.$eval('#sb-mtab-count', (e) => parseInt(e.textContent, 10));
 
   await page.click('#build-mode [data-mode="self"]');
+  // Direktsuche: kein Commander → Fehlermeldung
+  await page.fill('#sb-cmdr-q', 'Sol Ring');
+  await page.click('#sb-cmdr-go');
+  await page.waitForFunction(() => /kein Commander/.test(document.querySelector('.sb-direct + .status').textContent), null, { timeout: 15000 });
+  check(true, `Direktsuche lehnt Nicht-Commander ab: ${(await page.textContent('.sb-direct + .status')).trim()}`);
   await page.click('#sb-mana .mana-btn.b');
   await page.click('#sb-mana .mana-btn.g');
   check((await page.textContent('#sb-combo-name')) === 'Golgari', 'Farbkombi Schwarz+Grün = „Golgari“');
@@ -48,22 +53,40 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   await page.click('#sb-cmdr-grid .sb-cmdr >> nth=0');
   await page.waitForSelector('#sb-grid .pcard', { timeout: 180000 });
   check(true, `Commander: ${await page.textContent('#sb-cmdr-name')} · ${(await page.textContent('#sb-status')).trim()}`);
+  const steps = await page.$$eval('#sb-steps .sb-stepbtn .sn', (n) => n.map((x) => x.textContent));
+  check(steps[0] === 'Landbase' && steps[1] === 'Artefakte' && steps.length >= 8, `Schritte: ${steps.join(' → ')}`);
+  check(/Landbase/.test(await page.textContent('#sb-stephead h3')), 'Start im Schritt „Landbase“');
+  const landTypes = await page.$$eval('#sb-grid .pcard img', (n) => n.length);
+  check(landTypes > 0, `${landTypes} Länder-Vorschläge`);
 
   // Karten antippen
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Kein horizontales Überlaufen auf dem Handy');
   for (let i = 0; i < 6; i++) await page.click(`#sb-grid .pcard >> nth=${i}`);
   check((await count()) === 6, `6 Karten angetippt → Mein Deck: ${await count()}`);
   await page.click('#sb-grid .pcard >> nth=0');
   check((await count()) === 5, 'Nochmal tippen entfernt die Karte wieder');
   if (SHOT) { await page.waitForTimeout(1500); await page.evaluate(() => document.querySelector('#sb-work').scrollIntoView()); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOT}/sb-pool.png` }); }
 
-  // Filter
-  await page.click('#sb-roles [data-role="ramp"]');
+  // Schritte durchgehen: Artefakte → erstes Theme
+  await page.click('#sb-next');
+  check(/Artefakte/.test(await page.textContent('#sb-stephead h3')), 'Weiter → „Artefakte“');
+  const arts = await page.$$eval('#sb-grid .pcard', (n) => n.length);
+  check(arts > 0, `Artefakte: ${arts} Karten`);
+  if (SHOT) { await page.evaluate(() => document.querySelector('#sb-steps').scrollIntoView()); await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOT}/sb-steps.png` }); }
+  await page.click('#sb-next');
+  const themeName = (await page.textContent('#sb-stephead h3')).trim();
+  await page.waitForFunction(() => document.querySelectorAll('#sb-grid .pcard').length > 0 || /nicht erreichbar/.test(document.querySelector('#sb-status').textContent), null, { timeout: 60000 });
+  const themeCount = await page.$$eval('#sb-grid .pcard', (n) => n.length);
+  check(themeCount > 0, `Theme „${themeName}“: ${themeCount} Karten (${(await page.textContent('#sb-status')).trim()})`);
+  if (SHOT) { await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOT}/sb-theme.png` }); }
+  const rampIdx = await page.$$eval('#sb-steps .sb-stepbtn .sn', (n) => n.findIndex((x) => x.textContent === 'Rampe'));
+  await page.click(`#sb-steps [data-step="${rampIdx}"]`);
   const shown = await page.$$eval('#sb-grid .pcard', (n) => n.length);
-  check(shown > 0, `Filter „Rampe“: ${shown} Karten`);
+  check(shown > 0, `Schritt „Rampe“: ${shown} Karten`);
   await page.click('#sb-prices [data-cap="1"]');
   const prices = await page.$$eval('#sb-grid .pc-price', (n) => n.map((x) => parseFloat(x.textContent.replace(/[^\d,]/g, '').replace(',', '.'))));
   check(prices.length > 0 && prices.every((p) => p <= 1), `Filter „≤ 1 €“: ${prices.length} Karten, alle ≤ 1 €`);
-  await page.click('#sb-roles [data-role="all"]');
+  await page.click('#sb-steps .sb-stepbtn >> nth=-1');
   await page.click('#sb-prices [data-cap="0"]');
 
   // Suche: beliebige Karte hinzufügen
@@ -75,6 +98,15 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   await page.press('#sb-q', 'Enter');
   await page.waitForFunction(() => /Farbidentität/.test(document.querySelector('#sb-status').textContent), null, { timeout: 15000 });
   check(true, `Falschfarbige Karte abgelehnt: ${(await page.textContent('#sb-status')).trim()}`);
+
+  // Landbase: Standardländer im Schritt
+  await page.click('#sb-steps [data-step="0"]');
+  const before = await count();
+  await page.click('#sb-stephead [data-basic="Swamp"][data-d="1"]');
+  check((await count()) === before + 1, 'Sumpf im Landbase-Schritt hinzugefügt');
+  await page.click('#sb-stephead [data-sb="landfill"]');
+  const landN = parseInt(await page.textContent('#sb-stephead .sh-count b'), 10);
+  check(landN === 36, `Landbase auf 36 aufgefüllt (${landN})`);
 
   // Mein Deck: auffüllen & Analyzer
   await page.click('.sb-mtabs [data-sbtab="deck"]');
