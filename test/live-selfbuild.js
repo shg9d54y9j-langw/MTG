@@ -29,6 +29,7 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
     } catch { await route.abort(); }
   });
   const page = await ctx.newPage();
+  await page.addInitScript(() => { if (!sessionStorage.getItem('init')) { localStorage.setItem('cw:sbView', '"big"'); sessionStorage.setItem('init', '1'); } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => d.accept());
@@ -178,7 +179,7 @@ const check = (cond, msg) => { console.log((cond ? '✓ ' : '✗ ') + msg); if (
   await page.click('#sb-deck [data-sb="fill"]');
   check((await count()) === 99, `Mit Standardländern aufgefüllt: ${await count()}/99`);
   const targets = await page.$$eval('#sb-deck .sbd-t', (n) => n.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
-  check(targets.length === 5, `Zähler: ${targets.join(' | ')}`);
+  check(targets.length === 6, `Zähler: ${targets.join(' | ')}`);
   if (SHOT) { await page.evaluate(() => scrollTo(0, document.querySelector('#sb-deck').getBoundingClientRect().top + scrollY - 70)); await page.waitForTimeout(600); await page.screenshot({ path: `${SHOT}/sb-deck.png` }); }
   await page.click('#sb-deck [data-sb="analyze"]');
   const list = await page.inputValue('#decklist');

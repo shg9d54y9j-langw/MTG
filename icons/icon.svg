@@ -1,20 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#5b4cf0"/><stop offset="1" stop-color="#a855f7"/>
+      <stop offset="0" stop-color="#1d1b26"/><stop offset="1" stop-color="#0b0c12"/>
     </linearGradient>
     <radialGradient id="glow" cx=".3" cy=".2" r=".9">
-      <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0" stop-color="#f0c060" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe3a0"/><stop offset=".5" stop-color="#e8a93a"/><stop offset="1" stop-color="#b9771c"/>
+    </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
   <rect width="512" height="512" rx="112" fill="url(#glow)"/>
   <g transform="translate(256 256) scale(1)">
-    <rect x="-118" y="-118" width="236" height="236" rx="46" transform="rotate(45)" fill="#fff"/>
+    <rect x="-124" y="-124" width="248" height="248" rx="50" transform="rotate(45)" fill="url(#gold)"/>
+    <rect x="-108" y="-108" width="216" height="216" rx="40" transform="rotate(45)" fill="#15151d"/>
     <g>
       <circle cx="0" cy="-62" r="25" fill="#f3e9c6" stroke="#e2d6a8" stroke-width="3"/>
       <circle cx="59" cy="-19" r="25" fill="#3d8be0"/>
-      <circle cx="37" cy="51" r="25" fill="#4b4453"/>
+      <circle cx="37" cy="51" r="25" fill="#8b7f99"/>
       <circle cx="-37" cy="51" r="25" fill="#e2513b"/>
       <circle cx="-59" cy="-19" r="25" fill="#2e9e5b"/>
     </g>

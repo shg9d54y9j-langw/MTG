@@ -1437,9 +1437,10 @@
     $('#sb-step-colors').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  sb.view = store.get('sbView', 'big');
+  sb.view = store.get('sbView', 'list');
   function renderSbView() {
     $('#sb-grid').classList.toggle('dense', sb.view === 'dense');
+    $('#sb-grid').classList.toggle('as-list', sb.view === 'list');
     $$('#sb-view [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === sb.view));
   }
   renderSbView();
@@ -1448,7 +1449,7 @@
     if (!b) return;
     sb.view = b.dataset.view;
     store.set('sbView', sb.view);
-    sb.shown = sb.view === 'dense' ? 120 : 60;
+    sb.shown = sb.view === 'dense' ? 120 : sb.view === 'list' ? 40 : 60;
     renderSbView();
     renderSbGrid();
   });
@@ -1527,6 +1528,89 @@
     if (ev.target.closest('[data-sb="landfill"]')) fillLands(Math.max(0, 36 - stepCount(SB_BASE.land)));
   });
   function refreshSb() { renderSbSteps(); renderSbStepHead(); renderSbDeck(); }
+
+  // ---------------- Bauplan-Coach: Deck ausbalancieren ----------------
+  const COLOR_NAMES = { w: 'Weiß', u: 'Blau', b: 'Schwarz', r: 'Rot', g: 'Grün' };
+  function sbBalance() {
+    const cards = [...sb.deck.values()];
+    const nonland = cards.filter((e) => e.role !== 'land');
+    const basicsN = Object.values(sb.basics).reduce((x, y) => x + y, 0);
+    const lands = cards.length - nonland.length + basicsN;
+    const avg = nonland.length ? nonland.reduce((s, e) => s + (e.card.cmc || 0), 0) / nonland.length : 0;
+    const landT = nonland.length >= 20 ? (avg >= 3.6 ? 38 : avg <= 2.6 ? 34 : avg <= 3 ? 35 : 36) : 36;
+    const B = SB_BASE;
+    const cnt = (st) => cards.filter((e) => st.test(e)).length;
+    const core = (e) => B.ramp.test(e) || B.draw.test(e) || B.interaction.test(e) || B.wipe.test(e);
+    const cats = [
+      { id: 'land', name: 'Länder', n: lands, t: landT, max: landT + 2, why: `Bei Ø Manawert ${avg ? avg.toFixed(1).replace('.', ',') : '–'} sind ${landT} Länder ideal – so kommst du zuverlässig auf deine Drops.` },
+      { id: 'ramp', name: 'Rampe', n: cnt(B.ramp), t: 10, max: 15, why: 'Mana-Beschleunigung, damit Commander und große Zauber früh kommen.' },
+      { id: 'draw', name: 'Kartenvorteil', n: cnt(B.draw), t: 10, max: 16, why: 'Damit dir im Mittel- und Endspiel nie die Karten ausgehen.' },
+      { id: 'interaction', name: 'Interaktion', n: cnt(B.interaction), t: 9, max: 14, why: 'Removal & Counter: gezielte Antworten auf die gefährlichsten Karten der Gegner.' },
+      { id: 'wipe', name: 'Board Wipes', n: cnt(B.wipe), t: 3, max: 5, why: 'Notbremse, wenn ein Gegner davonzieht.' },
+    ];
+    const coreT = 10 + 10 + 9 + 3;
+    cats.push({ id: 'top', name: 'Synergie', n: nonland.filter((e) => !core(e)).length, t: 99 - landT - coreT, max: 99, why: 'Deine Strategie: Karten, die mit dem Commander zusammenspielen und Spiele gewinnen.' });
+    cats.forEach((c) => { c.state = c.n >= c.t * 0.9 && c.n <= c.max ? 'ok' : c.n > c.max ? 'high' : 'low'; c.miss = Math.max(0, c.t - c.n); });
+    const score = Math.round((cats.reduce((s, c) => s + Math.min(1, c.n / c.t) * (c.n > c.max ? 0.8 : 1), 0) / cats.length) * 100);
+    // Kurve & Farben
+    const tips = [];
+    const early = nonland.filter((e) => (e.card.cmc || 0) <= 2).length;
+    const heavy = nonland.filter((e) => (e.card.cmc || 0) >= 6).length;
+    if (nonland.length >= 15) {
+      if (avg > 3.6) tips.push(['warn', `Kurve sehr hoch (Ø ${avg.toFixed(2).replace('.', ',')}). Tausche teure Karten gegen günstige – Ziel: Ø 2,8–3,4.`]);
+      else if (avg >= 2.6) tips.push(['ok', `Manakurve passt (Ø ${avg.toFixed(2).replace('.', ',')}).`]);
+      if (early < nonland.length * 0.3) tips.push(['warn', `Nur ${early} Karten mit Manawert ≤ 2 – nimm mehr frühe Spielzüge für einen flüssigen Start.`]);
+      if (heavy > Math.max(6, nonland.length * 0.15)) tips.push(['warn', `${heavy} Karten mit Manawert 6+ – das macht die Hand oft unspielbar. Ziel: höchstens 6–8.`]);
+    }
+    const ci = (sb.commander.color_identity || []).map((x) => x.toLowerCase());
+    if (ci.length >= 2 && lands >= 12) {
+      const pips = Object.fromEntries(ci.map((k) => [k, 0]));
+      nonland.forEach((e) => { const p = C.pips(e.card); ci.forEach((k) => (pips[k] += p[k] || 0)); });
+      const totalP = Object.values(pips).reduce((x, y) => x + y, 0) || 1;
+      const src = Object.fromEntries(ci.map((k) => [k, sb.basics[D.BASICS[k]] || 0]));
+      cards.filter((e) => e.role === 'land').forEach((e) => (e.card.produced_mana || []).forEach((m) => { const k = m.toLowerCase(); if (k in src) src[k]++; }));
+      ci.forEach((k) => {
+        const need = Math.round(lands * (pips[k] / totalP) * 0.9 + 3);
+        if (pips[k] > 0 && src[k] < need * 0.75) tips.push(['warn', `Zu wenige ${COLOR_NAMES[k]}-Quellen: ${src[k]} Länder, empfohlen ~${need}.`]);
+      });
+    }
+    // Was als Nächstes? Größte Lücke (Länder zählen weniger, die füllt man am Ende leicht auf)
+    const next = cats.filter((c) => c.miss > 0).sort((a, b) => (b.miss / b.t) * (b.id === 'land' ? 0.55 : 1) - (a.miss / a.t) * (a.id === 'land' ? 0.55 : 1))[0] || null;
+    return { cats, score, tips, next, avg, total: sbTotal().cards };
+  }
+  function sbSuggest(catId, n) {
+    const st = SB_BASE[catId];
+    const B = SB_BASE;
+    const core = (e) => B.ramp.test(e) || B.draw.test(e) || B.interaction.test(e) || B.wipe.test(e);
+    let list = (sb.pool || []).filter((e) => !sb.deck.has(e.card.name) && (!isFinite(sb.cap) || (e.price != null && e.price <= sb.cap)));
+    list = catId === 'top' ? list.filter((e) => e.role !== 'land' && !core(e)).sort((a, b) => (b.inclusion || 0) + Math.max(0, b.synergy || 0) - (a.inclusion || 0) - Math.max(0, a.synergy || 0)) : list.filter((e) => st.test(e));
+    return list.slice(0, n);
+  }
+  function sbGoTo(id) {
+    const i = sb.steps.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    $('[data-sbtab="pool"]').click();
+    goStep(i);
+    $('#sb-steps').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function renderSbCoach() {
+    const el = $('#sb-coach');
+    if (!sb.commander || !sb.pool) { el.innerHTML = ''; return; }
+    const b = sbBalance();
+    if (b.total >= 99 && !b.next) {
+      el.innerHTML = `<div class="co-head"><span class="co-icon">🏆</span><div><div class="kicker">Bauplan</div><h3>Dein Deck ist ausgewogen und vollständig!</h3></div><div class="co-score"><b>${b.score}</b>%</div></div>`;
+      return;
+    }
+    if (!b.next) { el.innerHTML = `<div class="co-head"><span class="co-icon">⚖</span><div><div class="kicker">Bauplan</div><h3>Alle Bereiche erfüllt – fülle die letzten Plätze mit Lieblingskarten.</h3></div><div class="co-score"><b>${b.score}</b>%</div></div>`; return; }
+    const c = b.next;
+    const sugg = c.id === 'land' ? sbSuggest('land', 4) : sbSuggest(c.id, 4);
+    el.innerHTML = `<div class="co-head"><span class="co-icon">⚖</span>
+        <div><div class="kicker">Als Nächstes · Ausgewogenheit ${b.score} %</div><h3>${c.n === 0 ? '' : 'Noch '}${c.miss} × ${esc(c.name)}${c.n ? '' : ' fehlen'}</h3><p>${esc(c.why)}</p></div>
+        <div class="co-score"><b>${c.n}</b>/${c.t}</div></div>
+      ${sugg.length ? `<div class="co-cards">${sugg.map((e) => `<button type="button" class="co-card" data-toggle="${esc(e.card.name)}" title="Antippen oder ins Deck ziehen">
+          <img loading="lazy" draggable="false" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}"><span>${esc(e.card.name)}</span><i>+</i></button>`).join('')}</div>` : ''}
+      <button type="button" class="btn small" data-gostep="${c.id}">Alle ${esc(c.name)}-Karten zeigen →</button>`;
+  }
   $('#sb-prices').addEventListener('click', (ev) => { const b = ev.target.closest('[data-cap]'); if (!b) return; sb.cap = SB_PRICES[+b.dataset.cap][0]; sb.shown = 60; renderSbTools(); renderSbGrid(); });
   $('#sb-more').addEventListener('click', () => { sb.shown += 60; renderSbGrid(); });
 
@@ -1577,6 +1661,7 @@
     const synStep = curStep().id === 'synergy';
     $('#sb-grid').innerHTML = list.slice(0, sb.shown).map((e) => {
       const on = sb.deck.has(e.card.name);
+      if (sb.view === 'list') return sbRow(e, on, synStep);
       return `<button type="button" class="pcard${on ? ' on' : ''}" data-toggle="${esc(e.card.name)}" aria-pressed="${on}" title="${on ? 'Aus dem Deck entfernen' : 'Ins Deck nehmen'}">
         <img loading="lazy" src="${esc(C.image(e.card))}" alt="${esc(e.card.name)}" data-img="${esc(C.image(e.card, 'large'))}">
         ${synStep && e.synergy != null ? `<span class="pc-incl" title="Synergie laut EDHREC">+${Math.round(e.synergy * 100)} % Syn.</span>` : e.inclusion != null ? `<span class="pc-incl" title="Spielquote laut EDHREC">${Math.round(e.inclusion * 100)} %</span>` : ''}
@@ -1586,6 +1671,33 @@
       </button>`;
     }).join('') || (sb.pool ? '<p class="sub">Keine Karten für diesen Filter. Mit Enter kannst du jede Karte direkt hinzufügen.</p>' : '');
     $('#sb-more').classList.toggle('hidden', list.length <= sb.shown);
+  }
+
+  // Mana-Symbole als kleine Kreise
+  const manaHtml = (cost) => (cost || '').replace(/\{([^}]+)\}/g, (m, k) => {
+    const key = k.toLowerCase().replace('/', '');
+    const cls = /^[wubrg]$/.test(key) ? key : /^[wubrg]{2}$/.test(key) ? 'hy' : 'n';
+    return `<i class="ms ms-${cls}">${esc(k.replace('/', ''))}</i>`;
+  });
+  const oracleHtml = (c) => {
+    const faces = c.card_faces && !c.oracle_text ? c.card_faces : [c];
+    return faces.map((f) => manaHtml(esc(f.oracle_text || '')).replace(/\n/g, '<br>')).join('<hr>');
+  };
+  function sbRow(e, on, synStep) {
+    const c = e.card;
+    const cost = c.mana_cost || (c.card_faces || [])[0]?.mana_cost || '';
+    const stat = synStep && e.synergy != null ? `<span class="pr-stat" title="Synergie laut EDHREC">+${Math.round(e.synergy * 100)} % Synergie</span>`
+      : e.inclusion != null ? `<span class="pr-stat" title="So viele Decks mit diesem Commander spielen die Karte (EDHREC)">in ${Math.round(e.inclusion * 100)} % der Decks</span>` : '';
+    return `<div class="sbrow${on ? ' on' : ''}" role="button" tabindex="0" data-toggle="${esc(c.name)}" aria-pressed="${on}" title="${on ? 'Aus dem Deck entfernen' : 'Antippen oder ins Deck ziehen'}">
+      <img loading="lazy" draggable="false" src="${esc(C.image(c))}" alt="${esc(c.name)}" data-img="${esc(C.image(c, 'large'))}">
+      <div class="pr-body">
+        <div class="pr-top"><b>${esc(c.name)}</b><span class="pr-cost">${manaHtml(cost)}</span></div>
+        <div class="pr-type">${esc(C.typeLine(c))}</div>
+        <p class="pr-text">${oracleHtml(c)}</p>
+        <div class="pr-meta"><span class="tag role-${e.role}">${esc(ROLE_NAMES[e.role] || 'Sonstiges')}</span>${stat}${(e.trend || 0) > 1 ? '<span class="pr-stat">🔥 im Trend</span>' : ''}<span class="pr-price">${e.price != null ? fmt(e.price) : '–'}</span></div>
+      </div>
+      <span class="pc-check" aria-hidden="true">${on ? '✓' : '+'}</span>
+    </div>`;
   }
 
   function toggleSb(name, forceAdd) {
@@ -1605,6 +1717,13 @@
   }
   const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#sb-grid').addEventListener('click', (ev) => { const b = ev.target.closest('[data-toggle]'); if (b) toggleSb(b.dataset.toggle); });
+  $('#sb-grid').addEventListener('keydown', (ev) => { const b = ev.target.closest('.sbrow'); if (b && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); toggleSb(b.dataset.toggle); } });
+  $('#sb-coach').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-toggle]');
+    if (b) return toggleSb(b.dataset.toggle);
+    const g = ev.target.closest('[data-gostep]');
+    if (g) sbGoTo(g.dataset.gostep);
+  });
 
   // ---------------- Drag & Drop: Karten ins Deck ziehen ----------------
   // Maus: sofort ziehen · Touch: kurz gedrückt halten, dann ziehen (normales Wischen scrollt weiter)
@@ -1680,7 +1799,7 @@
   }
   function onDragDown(ev) {
     if (ev.button > 0 || !sb.commander) return;
-    const card = ev.target.closest('#sb-grid [data-toggle]');
+    const card = ev.target.closest('#sb-grid [data-toggle], #sb-coach [data-toggle]');
     const line = !card && ev.target.closest('#sb-deck [data-drag-out]');
     if (!card && !line) return;
     if (line && ev.target.closest('button, a')) {
@@ -1736,11 +1855,13 @@
       <div class="sbd-head"><div><div class="kicker">Mein Deck</div><div class="sbd-count"><b>${t.cards}</b> / 99 <small>+ Commander</small></div></div>
         <div class="sbd-price">${fmt(t.price)}</div></div>
       <div class="sbd-bar"><span style="width:${Math.min(100, (t.cards / 99) * 100)}%"></span></div>
-      <div class="sbd-targets">${SB_TARGETS.map(([k, n, target]) => {
-        const v = counts[k] || 0;
-        const cls = v >= target ? 'ok' : v >= target * 0.6 ? 'mid' : '';
-        return `<div class="sbd-t ${cls}"><span>${n}</span><b>${v}<small>/${target}</small></b><i style="width:${Math.min(100, (v / target) * 100)}%"></i></div>`;
-      }).join('')}</div>
+      ${(() => {
+        const bal = sbBalance();
+        return `<div class="sbd-plan"><div class="sbd-plan-head"><span>Bauplan</span><b class="${bal.score >= 90 ? 'ok' : bal.score >= 60 ? 'mid' : ''}">${bal.score} % ausgewogen</b></div>
+        ${bal.cats.map((c) => `<button type="button" class="sbd-t ${c.state === 'ok' ? 'ok' : c.state === 'high' ? 'high' : c.n >= c.t * 0.6 ? 'mid' : ''}" data-gostep="${c.id}" title="${esc(c.why)}">
+          <span>${c.state === 'ok' ? '✓ ' : c.state === 'high' ? '▲ ' : ''}${esc(c.name)}</span><b>${c.n}<small>/${c.t}</small></b><i style="width:${Math.min(100, (c.n / c.t) * 100)}%"></i></button>`).join('')}
+        ${bal.tips.length ? `<ul class="sbd-tips">${bal.tips.map(([k, t]) => `<li class="${k}">${esc(t)}</li>`).join('')}</ul>` : ''}</div>`;
+      })()}
       <div class="sbd-curve">${curve.map((n, i) => `<div><span style="height:${(n / maxC) * 100}%"></span><small>${i === 7 ? '7+' : i}</small></div>`).join('')}</div>
       <div class="sbd-basics"><span>Standardländer</span>${basicKeys.map((k) => {
         const name = D.BASICS[k];
@@ -1756,10 +1877,13 @@
       ${groups.length ? groups.map((g) => `<div class="sbd-group"><h4>${esc(g.name)} <span>${g.items.length}</span></h4>
         ${g.items.map((e) => `<div class="sbd-line" data-drag-out="${esc(e.card.name)}"><a href="${esc(e.card.scryfall_uri || '#')}" target="_blank" rel="noopener" data-img="${esc(C.image(e.card))}">${esc(e.card.name)}</a><span>${e.price != null ? fmt(e.price) : ''}</span><button type="button" data-remove="${esc(e.card.name)}" aria-label="${esc(e.card.name)} entfernen">−</button></div>`).join('')}</div>`).join('')
         : '<div class="sbd-empty sbd-dropzone">Karten hierher ziehen<br><small>oder in den Vorschlägen antippen</small></div>'}`;
+    renderSbCoach();
     saveSb();
   }
 
   $('#sb-deck').addEventListener('click', (ev) => {
+    const gs = ev.target.closest('[data-gostep]');
+    if (gs) return sbGoTo(gs.dataset.gostep);
     const r = ev.target.closest('[data-remove]');
     if (r) return toggleSb(r.dataset.remove);
     const bb = ev.target.closest('[data-basic]');

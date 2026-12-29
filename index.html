@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-  <link rel="stylesheet" href="fonts/fonts.css?v=2026-11-28h">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-28h">
-  <link rel="stylesheet" href="css/life.css?v=2026-11-28h">
+  <link rel="stylesheet" href="fonts/fonts.css?v=2026-12-29a">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-29a">
+  <link rel="stylesheet" href="css/life.css?v=2026-12-29a">
 </head>
 <body>
   <header class="topbar">
@@ -330,6 +330,7 @@
           </div>
           <div class="sb-cols">
             <div class="sb-pool" id="sb-pool">
+              <div class="panel sb-coach" id="sb-coach" aria-live="polite"></div>
               <div class="sb-steps" id="sb-steps" role="tablist" aria-label="Bauschritte"></div>
               <div class="panel sb-stephead" id="sb-stephead"></div>
               <div class="panel sb-tools">
@@ -339,11 +340,12 @@
                 <div class="sb-toolrow">
                   <div class="chips sb-prices" id="sb-prices"></div>
                   <div class="seg sb-view" id="sb-view" role="group" aria-label="Ansicht">
+                    <button type="button" data-view="list" aria-label="Liste mit Kartentext">☰</button>
                     <button type="button" data-view="big" aria-label="Große Karten">▢</button>
                     <button type="button" data-view="dense" aria-label="Kompakt – mehr Karten">▦</button>
                   </div>
                 </div>
-                <p class="sb-hint">Tippen = ins Deck · <b>Ziehen</b> = auf „Mein Deck“ ablegen <span class="touch-only">(am Handy kurz gedrückt halten)</span></p>
+                <p class="sb-hint">Tippen = ins Deck · <b>Ziehen</b> = rechts aufs Deck bzw. auf „Mein Deck“ ablegen <span class="touch-only">(am Handy kurz gedrückt halten)</span></p>
               </div>
               <div class="status" id="sb-status" aria-live="polite"></div>
               <div class="sb-grid" id="sb-grid"></div>
@@ -411,12 +413,12 @@
     Inoffizielles Fan-Tool, nicht mit Wizards of the Coast verbunden.
   </footer>
 
-  <script src="data/precons.js?v=2026-11-28h"></script>
-  <script src="js/data.js?v=2026-11-28h"></script>
-  <script src="js/api.js?v=2026-11-28h"></script>
-  <script src="js/cards.js?v=2026-11-28h"></script>
-  <script src="js/engine.js?v=2026-11-28h"></script>
-  <script src="js/life.js?v=2026-11-28h"></script>
-  <script src="js/app.js?v=2026-11-28h"></script>
+  <script src="data/precons.js?v=2026-12-29a"></script>
+  <script src="js/data.js?v=2026-12-29a"></script>
+  <script src="js/api.js?v=2026-12-29a"></script>
+  <script src="js/cards.js?v=2026-12-29a"></script>
+  <script src="js/engine.js?v=2026-12-29a"></script>
+  <script src="js/life.js?v=2026-12-29a"></script>
+  <script src="js/app.js?v=2026-12-29a"></script>
 </body>
 </html>
