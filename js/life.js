@@ -117,6 +117,9 @@
           <div class="pshade"></div>
           <div class="plow"></div>
           <div class="pflash"></div>
+          <div class="paura"></div>
+          <div class="phit"></div>
+          <div class="pfx"></div>
           <button type="button" class="zone minus" data-p="${i}" data-d="-1" aria-label="${esc(p.name)} −1"></button>
           <button type="button" class="zone plus" data-p="${i}" data-d="1" aria-label="${esc(p.name)} +1"></button>
           <span class="hint minus" aria-hidden="true">−</span><span class="hint plus" aria-hidden="true">+</span>
@@ -132,6 +135,7 @@
         </div>
       </div>`;
     }).join('');
+    deadState.length = 0;
     game.players.forEach((_, i) => update(i));
     if (intro && motion()) game.players.forEach((p, i) => countUp(i, p.life, 900 + i * 80));
     if (game.winner != null) celebrate(game.winner, true);
@@ -151,8 +155,12 @@
     el.textContent = p.life;
     if (dir && motion() && old !== String(p.life)) roll(el, old, dir);
     if (dir) flash(tile, dir);
-    tile.classList.toggle('dead', isDead(p));
+    const dead = isDead(p);
+    if (deadState[i] !== undefined && dead !== deadState[i]) (dead ? fxDeath : fxRevive)(i);
+    deadState[i] = dead;
+    tile.classList.toggle('dead', dead);
     tile.classList.toggle('low', isLow(p));
+    tile.style.setProperty('--beat', p.life <= 3 ? '.75s' : p.life <= 6 ? '1.05s' : '1.5s');
     const badges = [];
     COUNTERS.forEach((c) => { if (p[c.k]) badges.push(`<span class="badge${c.k === 'poison' && p.poison >= 7 ? ' hot' : ''}" title="${c.name}">${c.icon} ${p[c.k]}</span>`); });
     Object.entries(p.cmd).forEach(([key, v]) => {
@@ -227,8 +235,9 @@
   const pendingKind = {};
   function change(i, d, kind = 'life', from) {
     const p = game.players[i];
+    const before = pending[i] || 0;
     p.life += d;
-    pending[i] = (pending[i] || 0) + d;
+    pending[i] = before + d;
     // Gemischte Änderungen (Leben + Commander) im Verlauf als normales Leben zählen
     const prev = pendingKind[i];
     pendingKind[i] = prev && (prev.kind !== kind || prev.from !== from) ? { kind: 'life' } : { kind, from };
@@ -239,13 +248,149 @@
       pendingKind[i] = null;
       if (game.history.length > 300) game.history.splice(0, game.history.length - 300);
       pending[i] = 0;
+      endAura(i);
       update(i);
       save();
     }, 1600);
     update(i, Math.sign(d));
+    fx(i, d, before, kind);
     checkWinner();
     save();
-    navigator.vibrate?.(6);
+  }
+
+  // ---------------- Effekte: Pulsieren, Druckwelle, Funken, Hieb ----------------
+  const deadState = [];
+  const lastTap = {};
+  function vib(pattern) { try { navigator.vibrate?.(pattern); } catch { /* egal */ } }
+  function spawn(host, cls, n, vars) {
+    const box = document.createElement('div');
+    box.className = 'fxbox ' + cls;
+    box.innerHTML = Array.from({ length: n }, (_, j) => `<i style="${vars(j)}"></i>`).join('');
+    host.appendChild(box);
+    setTimeout(() => box.remove(), 1800);
+    return box;
+  }
+  function fx(i, d, before, kind) {
+    const tile = tileEl(i);
+    if (!tile) return;
+    const total = pending[i] || d;
+    const k = Math.min(1, Math.abs(total) / 12); // Intensität wächst mit dem aufsummierten Schaden
+    const neg = d < 0;
+    vib(neg ? (Math.abs(d) >= 5 ? [18, 40, 28] : Math.round(8 + 14 * k)) : 6);
+    if (!motion()) return;
+    const inner = $('.pinner', tile);
+    const fxl = $('.pfx', tile);
+    const wrap = $('.plife-wrap', tile);
+    const u = Math.min(inner.clientWidth, inner.clientHeight) / 100; // 1cqmin in px
+
+    // Dauerhaftes Pulsieren, solange Schaden/Heilung aufläuft – schneller und kräftiger je mehr
+    tile.style.setProperty('--k', k.toFixed(2));
+    tile.classList.toggle('hurt', total < 0);
+    tile.classList.toggle('heal', total > 0);
+
+    // Einmaliger Rand-Impuls
+    const hit = $('.phit', tile);
+    hit.className = 'phit ' + (neg ? 'down' : 'up');
+    hit.getAnimations().forEach((a) => a.cancel());
+    hit.animate([{ opacity: 0.3 + 0.6 * k }, { opacity: 0 }], { duration: 450 + 500 * k, easing: 'cubic-bezier(.2,.7,.3,1)' });
+
+    // Zahl: Schlag + Wackeln (Schaden) bzw. Aufglühen (Heilung)
+    const dying = tile.classList.contains('dying');
+    if (!dying) wrap.getAnimations().forEach((a) => a.cancel());
+    if (dying) { /* Ausscheide-Animation läuft */ } else if (neg) {
+      const s = 1.06 + 0.16 * k, a = (1.2 + 3.5 * k) * u;
+      wrap.animate([
+        { transform: 'none' },
+        { transform: `scale(${s}) translateX(${-a}px) rotate(${-1.5 * k}deg)`, offset: 0.16 },
+        { transform: `scale(${1 + (s - 1) * 0.5}) translateX(${a * 0.8}px) rotate(${1.2 * k}deg)`, offset: 0.36 },
+        { transform: `translateX(${-a * 0.4}px)`, offset: 0.6 },
+        { transform: `translateX(${a * 0.15}px)`, offset: 0.8 },
+        { transform: 'none' },
+      ], { duration: 380 + 220 * k, easing: 'ease-out' });
+    } else {
+      wrap.animate([
+        { transform: 'none', filter: 'drop-shadow(0 0 0 rgba(134,239,172,0))' },
+        { transform: `scale(${1.05 + 0.1 * k}) translateY(${-1.2 * u}px)`, filter: `drop-shadow(0 0 ${(2 + 5 * k) * u}px rgba(134,239,172,.95))`, offset: 0.3 },
+        { transform: 'none', filter: 'drop-shadow(0 0 0 rgba(134,239,172,0))' },
+      ], { duration: 620, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+      spawn(fxl, 'sparks', 4 + Math.round(10 * k), () => `--x:${(Math.random() * 80 + 10).toFixed(1)}%;--h:${(25 + Math.random() * 45).toFixed(0)}cqmin;--s:${(0.6 + Math.random()).toFixed(2)};--t:${(700 + Math.random() * 700).toFixed(0)}ms;--dl:${(Math.random() * 160).toFixed(0)}ms`);
+    }
+
+    // Delta-Anzeige hüpft bei jeder Änderung
+    const delta = $('.pdelta', tile);
+    delta.getAnimations().forEach((a) => a.cancel());
+    delta.animate([{ transform: `scale(${1.3 + 0.3 * k})` }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1.6)' });
+
+    // Schwebende Zahl an der Tippstelle
+    const tap = lastTap[i];
+    if (tap && performance.now() - tap.t < 900) {
+      const f = document.createElement('span');
+      f.className = 'pfloat ' + (neg ? 'neg' : 'pos');
+      f.textContent = (d > 0 ? '+' : '−') + Math.abs(d);
+      f.style.left = tap.x + 'px';
+      f.style.top = tap.y + 'px';
+      f.style.setProperty('--dx', ((Math.random() * 2 - 1) * 6).toFixed(1) + 'cqmin');
+      fxl.appendChild(f);
+      f.addEventListener('animationend', () => f.remove());
+    }
+
+    // Großer Treffer: Druckwelle + Splitter (ab 5 auf einmal oder bei jedem 5er-Schritt)
+    const crossed = Math.sign(before || d) === Math.sign(d) && Math.floor(Math.abs(before) / 5) < Math.floor(Math.abs(total) / 5);
+    if (Math.abs(d) >= 5 || crossed) shock(i, neg, Math.max(k, Math.abs(d) >= 10 ? 1 : 0.6));
+    if (kind === 'cmd') slash(i);
+  }
+  function shock(i, neg, k) {
+    const tile = tileEl(i);
+    const fxl = $('.pfx', tile);
+    const ring = document.createElement('span');
+    ring.className = 'pshock ' + (neg ? 'neg' : 'pos');
+    fxl.appendChild(ring);
+    ring.addEventListener('animationend', () => ring.remove());
+    if (neg) {
+      spawn(fxl, 'shards', 10 + Math.round(10 * k), () => {
+        const ang = Math.random() * Math.PI * 2, r = 22 + Math.random() * 30 * (0.6 + k);
+        return `--x:${(Math.cos(ang) * r).toFixed(1)}cqmin;--y:${(Math.sin(ang) * r).toFixed(1)}cqmin;--r:${Math.round(Math.random() * 540 - 270)}deg;--s:${(0.5 + Math.random() * 0.9).toFixed(2)};--t:${(550 + Math.random() * 450).toFixed(0)}ms`;
+      });
+      const inner = $('.pinner', tile);
+      inner.animate([{ translate: '0 0' }, { translate: '-1.2cqmin .6cqmin' }, { translate: '1cqmin -.8cqmin' }, { translate: '-.5cqmin .3cqmin' }, { translate: '0 0' }], { duration: 320, easing: 'ease-out' });
+    } else {
+      spawn(fxl, 'sparks big', 16, () => `--x:${(Math.random() * 90 + 5).toFixed(1)}%;--h:${(40 + Math.random() * 50).toFixed(0)}cqmin;--s:${(0.8 + Math.random()).toFixed(2)};--t:${(800 + Math.random() * 700).toFixed(0)}ms;--dl:${(Math.random() * 200).toFixed(0)}ms`);
+    }
+  }
+  function slash(i) {
+    const fxl = $('.pfx', tileEl(i));
+    const s = document.createElement('span');
+    s.className = 'pslash';
+    fxl.appendChild(s);
+    s.addEventListener('animationend', () => s.remove());
+  }
+  function endAura(i) {
+    const tile = tileEl(i);
+    if (tile) tile.classList.remove('hurt', 'heal');
+  }
+  function fxDeath(i) {
+    vib([40, 60, 120]);
+    if (!motion()) return;
+    const tile = tileEl(i);
+    const fxl = $('.pfx', tile);
+    tile.classList.remove('dying');
+    void tile.offsetWidth;
+    tile.classList.add('dying');
+    setTimeout(() => tile.classList.remove('dying'), 1200);
+    spawn(fxl, 'shards dark', 26, () => {
+      const ang = Math.random() * Math.PI * 2, r = 25 + Math.random() * 45;
+      return `--x:${(Math.cos(ang) * r).toFixed(1)}cqmin;--y:${(Math.sin(ang) * r + 20).toFixed(1)}cqmin;--r:${Math.round(Math.random() * 720 - 360)}deg;--s:${(0.6 + Math.random()).toFixed(2)};--t:${(800 + Math.random() * 600).toFixed(0)}ms`;
+    });
+  }
+  function fxRevive(i) {
+    if (!motion()) return;
+    const tile = tileEl(i);
+    const fxl = $('.pfx', tile);
+    const ring = document.createElement('span');
+    ring.className = 'pshock gold';
+    fxl.appendChild(ring);
+    ring.addEventListener('animationend', () => ring.remove());
+    spawn(fxl, 'sparks gold', 18, () => `--x:${(Math.random() * 90 + 5).toFixed(1)}%;--h:${(40 + Math.random() * 50).toFixed(0)}cqmin;--s:${(0.8 + Math.random()).toFixed(2)};--t:${(900 + Math.random() * 700).toFixed(0)}ms;--dl:${(Math.random() * 200).toFixed(0)}ms`);
   }
 
   // ---------------- Sieg ----------------
@@ -367,6 +512,7 @@
     e.preventDefault();
     ripple(z, e);
     const i = +z.dataset.p, d = +z.dataset.d;
+    lastTap[i] = { x: z.offsetLeft + (e.target === z ? e.offsetX : z.clientWidth / 2), y: z.offsetTop + (e.target === z ? e.offsetY : z.clientHeight / 2), t: performance.now() };
     let repeated = false;
     let hold = setTimeout(function rep() {
       repeated = true;
